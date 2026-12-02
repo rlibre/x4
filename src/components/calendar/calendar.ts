@@ -34,22 +34,20 @@ interface CalendarEventMap extends ComponentEvents {
 	change?: EvChange;
 }
 
-
 interface CalendarProps extends ComponentProps {
-	date?: Date;	// initial date to display
-	minDate?: Date;	// minimal date before the user cannot go
-	maxDate?: Date;	// maximal date after the user cannot go
+	date?: Date;	// the date selected at start, and its month shown (today by default)
+	minDate?: Date;	// the first day that can be chosen; none: no limit
+	maxDate?: Date;	// the last day that can be chosen; none: no limit
 
 	change?: EventCallback<EvChange>; // shortcut to events: { change: ... }
 }
 
-
 /**
- * default calendar control
- * 
+ * A month calendar: a click on a day selects it; the header changes the month and the year.
+ *
  * fires:
- * 		EventChange ( value = Date )
- * 
+ * 		change ( value = the Date clicked )
+ *
  * @cssvar
  * ```
  * --calendar-btn-background
@@ -70,36 +68,45 @@ interface CalendarProps extends ComponentProps {
  * --calendar-day-color
  * ```
  */
-
 export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 {
 	static classPrefix = "x4";
 
-	private m_date: Date;
+	#date: Date;		// the selected date; its month is shown
 
+	/**
+	 * Builds the calendar on props.date (today by default), kept between minDate and maxDate.
+	 */
 	constructor(props: CalendarProps) {
 		super(props);
 
+		// the change handler of the props; the date is copied: the calendar never changes the
+		// one it was given
 		this.mapPropEvents( props, 'change' );
-		this.m_date = this._clamp( props.date ? date_clone( props.date ) : new Date() );
+		this.#date = this.#clamp( props.date ? date_clone( props.date ) : new Date() );
 
-		this._update( );
+		this.#update( );
 	}
 
-	/** @ignore */
-
-	private _update( ) {
+	/**
+	 * Rebuilds the whole content: the header, the day names, then the weeks of the month of the
+	 * selected date.
+	 * @ignore
+	 */
+	#update( ) {
 
 		// the first line: the week of the 1st, from its monday
-		let month_start = date_clone(this.m_date);
+		let month_start = date_clone(this.#date);
 		month_start.setDate(1);
 
 		let dte = date_week_start(month_start);
 
-		let selection = date_hash( this.m_date );
+		// the days compared by their hash (year, month, day), the time left out
+		let selection = date_hash( this.#date );
 		let today = date_hash( new Date() );
 
-		let month_end = date_clone(this.m_date);
+		// the last day of the month: day 0 of the next one
+		let month_end = date_clone(this.#date);
 		month_end.setDate(1);
 		month_end.setMonth(month_end.getMonth() + 1);
 		month_end.setDate(0);
@@ -108,42 +115,41 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 
 		let rows: HBox[] = [];
 
-		// month selector
+		// the header: the month and the year open a menu to choose them; previous, today, next
 		let header = new HBox({
 			cls: 'month-sel',
 			content: [
 				new Label({
 					cls: 'month',
-					text: formatIntlDate(this.m_date, 'O'),
+					text: formatIntlDate(this.#date, 'O'),
 					dom_events: {
-						click: () => this._choose('month')
+						click: () => this.#choose('month')
 					}
 				}),
 				new Label({
 					cls: 'year',
-					text: formatIntlDate(this.m_date, 'Y'),
+					text: formatIntlDate(this.#date, 'Y'),
 					dom_events: {
-						click: () => this._choose('year')
+						click: () => this.#choose('year')
 					}
 				}),
 				new Flex( ),
-				new Button({ icon: icon_prev, click: () => this._next(false) } ),
-				new Button({ icon: icon_today, click: () => this.setDate( this._clamp( new Date() ) ), tooltip: _tr.global.today } ),
-				new Button({ icon: icon_next, click: () => this._next(true) } )
+				new Button({ icon: icon_prev, click: () => this.#next(false) } ),
+				new Button({ icon: icon_today, click: () => this.setDate( new Date() ), tooltip: _tr.global.today } ),
+				new Button({ icon: icon_next, click: () => this.#next(true) } )
 			]
 		});
 
 		rows.push(header);
 
-		// calendar part
+		// the line of the day names, under an empty week number cell
 		let day_names = [];
 
-		// day names
-		// empty week num
 		day_names.push(new HBox({
 			cls: 'weeknum cell',
 		}));
 
+		// from monday: day_short starts on sunday
 		for (let d = 0; d < 7; d++) {
 			day_names.push(new Label({
 				cls: 'cell',
@@ -156,20 +162,23 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 			content: day_names
 		}));
 
-		let cmonth = this.m_date.getMonth();
+		// the limits, as day hashes; null: no limit
+		let cmonth = this.#date.getMonth();
 		const { minDate, maxDate } = this.props;
 		const min_hash = minDate ? date_hash( minDate ) : null;
 		const max_hash = maxDate ? date_hash( maxDate ) : null;
 
-		// weeks
+		// the weeks, until the one of the last day of the month
 		let first = true;
+
 		while (date_hash(dte) <= end_of_month) {
 
+			// a week starts with its number
 			let days: Component[] = [
 				new HBox({ cls: 'weeknum cell', content: new Component({ tag: 'span', content: formatIntlDate(dte, 'w') }) })
 			];
 
-			// days
+			// then its 7 days, marked: selected, today, out of the month
 			for (let d = 0; d < 7; d++) {
 
 				let cls = 'cell day';
@@ -192,6 +201,7 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 					cls += ' disabled';
 				}
 
+				// the day, on its own copy of the date: dte moves on to the next day
 				const mkItem = ( dte: Date ) => {
 					return new HBox({
 						cls,
@@ -201,7 +211,7 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 							content: unsafeHtml( `<span>${formatIntlDate(dte, 'd')}</span>` ),
 						}),
 						dom_events: off ? undefined : {
-							click: () => this.select(dte)
+							click: () => this.#select(dte)
 						}
 					})
 				}
@@ -223,45 +233,45 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 	}
 
 	/**
-	 * select the given date
-	 * @param date 
+	 * Selects the date clicked, fires `change`, and shows it.
 	 */
-
-	private select(date: Date) {
-		this.m_date = date;
+	#select(date: Date) {
+		this.#date = date;
 		this.fire('change', {value:date} );
-		this._update();
+		this.#update();
 	}
 
 	/**
-	 * 
+	 * Shows the next month (n true) or the previous one; no event.
 	 */
-
-	private _next(n: boolean) {
-		this._goto( this.m_date.getFullYear( ), this.m_date.getMonth() + (n ? 1 : -1) );
+	#next(n: boolean) {
+		this.#goto( this.#date.getFullYear( ), this.#date.getMonth() + (n ? 1 : -1) );
 	}
 
 	/**
-	 * shows another month: the day is kept, not past the end of the month
-	 * (31 January → 28 February), and the date stays between minDate and maxDate
+	 * Shows another month, the date selected in it; no event. The day is kept, not past the end
+	 * of the month (31 January → 28 February), and the date stays between minDate and maxDate.
+	 * month: 0 to 11; -1 and 12 are the months of the years around.
 	 */
-
-	private _goto( year: number, month: number ) {
-		const day = this.m_date.getDate( );
-		const d = date_clone( this.m_date );
+	#goto( year: number, month: number ) {
+		// from the 1st, so that the month does not overflow into the next one
+		const day = this.#date.getDate( );
+		const d = date_clone( this.#date );
 		d.setDate( 1 );
 		d.setFullYear( year, month );		// month 12: January of the next year
+
+		// the day kept, or the last day of a shorter month
 		d.setDate( Math.min( day, new Date( d.getFullYear( ), d.getMonth( )+1, 0 ).getDate( ) ) );
 
-		this.m_date = this._clamp( d );
-		this._update( );
+		this.#date = this.#clamp( d );
+		this.#update( );
 	}
 
 	/**
-	 * the date brought between minDate and maxDate
+	 * Returns d brought between minDate and maxDate: a copy of the limit passed, d itself
+	 * otherwise.
 	 */
-
-	private _clamp( d: Date ) {
+	#clamp( d: Date ) {
 		const { minDate, maxDate } = this.props;
 		if( minDate && d < minDate ) {
 			return date_clone( minDate );
@@ -275,16 +285,16 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 	}
 
 	/**
-	 * 
+	 * Opens a menu of the months or of the years that can be shown, at the top left corner of
+	 * the calendar; a choice shows that month.
 	 */
-
-	private _choose(type: 'month' | 'year') {
+	#choose(type: 'month' | 'year') {
 
 		let items: MenuItem[] = [];
 
 		if (type == 'month') {
 			// the months of the year shown that have days between minDate and maxDate (as year * 12 + month)
-			const year = this.m_date.getFullYear( );
+			const year = this.#date.getFullYear( );
 			const { minDate, maxDate } = this.props;
 			const first = minDate ? minDate.getFullYear( ) * 12 + minDate.getMonth( ) : -Infinity;
 			const last = maxDate ? maxDate.getFullYear( ) * 12 + maxDate.getMonth( ) : Infinity;
@@ -296,23 +306,29 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 
 				items.push(({
 					text: _tr.global.month_long[m],
-					click: () => { this._goto( this.m_date.getFullYear( ), m ); }
+					click: () => {
+						this.#goto( this.#date.getFullYear( ), m );
+					}
 				}));
 			}
 		}
 		else if (type == 'year') {
 
+			// the years between minDate and maxDate (1900 to 2037 without them), the latest first
 			let min = this.props.minDate?.getFullYear() ?? 1900;
 			let max = this.props.maxDate?.getFullYear() ?? 2037;
 
 			for (let m = max; m >= min; m--) {
 				items.push({
 					text: '' + m,
-					click: () => { this._goto( m, this.m_date.getMonth( ) ); }
+					click: () => {
+						this.#goto( m, this.#date.getMonth( ) );
+					}
 				});
 			}
 		}
 
+		// the menu over the calendar
 		let menu = new Menu({
 			items
 		});
@@ -321,77 +337,19 @@ export class Calendar extends VBox<CalendarProps, CalendarEventMap>
 		menu.displayAt(rc.left, rc.top);
 	}
 
-	// a copy: the calendar and its caller do not share the object
+	/**
+	 * The selected date, as a copy: the calendar and its caller do not share the object.
+	 */
 	getDate() {
-		return date_clone( this.m_date );
+		return date_clone( this.#date );
 	}
 
+	/**
+	 * Selects a copy of date, kept between minDate and maxDate, and shows its month; no event.
+	 */
 	setDate(date: Date) {
-		this.m_date = date_clone( date );
-		this._update();
+		const copy = date_clone( date );
+		this.#date = this.#clamp( copy );
+		this.#update();
 	}
 }
-
-
-
-
-/**
- * default popup calendar
- * /
-
-export class PopupCalendar extends Popup {
-	static classPrefix = "x4";
-
-	m_cal: Calendar;
-
-	constructor(props: CalendarProps) {
-		super({ tabIndex: 1 });
-
-		this.enableMask(false);
-
-		this.m_cal = new Calendar(props);
-		this.m_cal.addClass('@fit');
-
-		this.setContent(this.m_cal);
-	}
-
-	// binded
-	private _handleClick = (e: MouseEvent) => {
-		if (!this.dom) {
-			return;
-		}
-
-		let newfocus = <HTMLElement>e.target;
-
-		// child of this: ok
-		if (this.contains(newfocus)) {
-			return;
-		}
-
-		// menu: ok
-		let dest = Component.getElement(newfocus, MenuItem);
-		if (dest) {
-			return;
-		}
-
-		this.close();
-	}
-
-	/ ** @ignore * /
-	show(modal?: boolean, at?: Point ) {
-		x4document.addEventListener('mousedown', this._handleClick);
-		if( at ) {
-			super.displayAt( at.x, at.y, 'top left', undefined, modal );
-		}
-		else {
-			super.show(modal);
-		}
-	}
-
-	/ ** @ignore * /
-	close() {
-		x4document.removeEventListener('mousedown', this._handleClick);
-		super.close();
-	}
-}
-*/

@@ -1,3 +1,21 @@
+/**
+ *  ___  ___ __
+ *  \  \/  /  / _
+ *   \    /  /_| |_
+ *   /    \____   _|
+ *  /__/\__\   |_|
+ *
+ * @file checkbox.ts
+ * @author Etienne Cochard
+ *
+ * @copyright (c) 2026 R-libre ingenierie
+ *
+ * Use of this source code is governed by an MIT-style license
+ * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
+ **/
+
+// Checkbox: a box checked or not, with its label.
+
 import { Component, ComponentEvents, ComponentProps, EvChange, makeUniqueComponentId } from '../../core/component';
 import { EventCallback } from '../../core/core_events';
 
@@ -11,22 +29,20 @@ import "./checkbox.module.scss"
 /**
  * Checkbox events
  */
-
 interface CheckBoxEvents extends ComponentEvents {
-	change?: EvChange;
+	change?: EvChange;		// the user checked or unchecked it: value, the new state
 }
 
 /**
  * Checkbox properties.
  */
-
 interface CheckboxProps extends ComponentProps {
 	label?: string; 		// The text label for the checkbox; none: its icon alone (with a tooltip)
 	icon?: string;			// an icon before its label
-	checked?: boolean;		// Optional boolean indicating if the checkbox is checked by default.
-	value?: boolean | number | string;			// Optional value associated with the checkbox.
-	name?: string;
-	change?: EventCallback<EvChange>;
+	checked?: boolean;		// checked at start
+	value?: boolean | number | string;			// the form value when checked; none or a boolean: the form value is the state
+	name?: string;			// the name of the field in a form
+	change?: EventCallback<EvChange>;	// the user checked or unchecked it
 }
 
 /**
@@ -59,20 +75,18 @@ interface CheckboxProps extends ComponentProps {
  * --checkbox-danger-background
  * ```
  */
-
 export class Checkbox extends Component<CheckboxProps,CheckBoxEvents> {
 	static classPrefix = "x4";
 
-	readonly _input: Input;
+	readonly _input: Input;		// the input of type checkbox: it holds the state and the form value
 
 	/**
-     * Creates an instance of the Checkbox component.
-     * 
-     * @param {CheckboxProps} props - The properties for the checkbox component, including label, checked state, and value.
-     * @example
-     * const checkbox = new Checkbox({ label: 'Accept Terms', checked: true });
-     */
-
+	 * Creates an instance of the Checkbox component.
+	 *
+	 * @param {CheckboxProps} props - The properties for the checkbox component, including label, checked state, and value.
+	 * @example
+	 * const checkbox = new Checkbox({ label: 'Accept Terms', checked: true });
+	 */
 	constructor( props: CheckboxProps ) {
 		super( props );
 
@@ -80,6 +94,7 @@ export class Checkbox extends Component<CheckboxProps,CheckBoxEvents> {
 
 		this.mapPropEvents( props, 'change' );
 
+		// the input in its box, then the label tied to it by its id
 		this.setContent( [
 			new Component( {
 				cls: 'inner',
@@ -88,10 +103,10 @@ export class Checkbox extends Component<CheckboxProps,CheckBoxEvents> {
 						type:"checkbox", 
 						id: inputId, 
 						name: props.name,
-						value: props.value,		// sent by a <form> of the browser when checked; a Form of x4 reads a boolean
+						value: props.value,		// sent by a <form> when checked; an x4 Form reads it too, null when unchecked (a boolean value: the state)
 						checked: props.checked,
 						dom_events: {
-							change: ( ) => this._on_change( ),
+							change: ( ) => this.#on_change( ),
 						}
 					})
 				] 
@@ -105,22 +120,16 @@ export class Checkbox extends Component<CheckboxProps,CheckBoxEvents> {
 			} ),
 		])
 
+		// the check mark, drawn in the box
 		this.query<Label>( '.inner' ).dom.insertAdjacentHTML( "beforeend", icons.check );
-		
-		/*
-		svgLoader.load( icon ).then( svg => {
-			this.query<Label>( '.inner' ).dom.insertAdjacentHTML( "beforeend", svg );
-			// no error because intenral data image
-		});
-		*/
 
-		this.addDOMEvent('click', (e) => this._on_click(e));	// for outside click
+		this.addDOMEvent('click', (e) => this._on_click(e));	// a click outside the label and the input
 	}
 
 	/**
-	 * handle click outside label & input
+	 * A click on the checkbox itself, outside its label and its input: clicks the input, which
+	 * toggles it and fires change.
 	 */
-	
 	protected _on_click( ev: MouseEvent ) {
 		if( ev.target==this.dom ) {
 			(this._input.dom as HTMLInputElement).click( );
@@ -130,43 +139,36 @@ export class Checkbox extends Component<CheckboxProps,CheckBoxEvents> {
 	}
 
 	/**
-	 * check state changed
+	 * The user changed the state: fires change with the new one.
 	 */
-
-	private _on_change() {
+	#on_change() {
 		this.fire('change', { value:this.getCheck() } );
 	}
 
 	/**
-	 * @return the checked value
+	 * @return true when checked
 	 */
-
 	public getCheck() {
 		return this._input.getCheck();
 	}
 
 	/**
-	 * change the checked value
-	 * @param {boolean} ck new checked value	
+	 * Checks (true) or unchecks (false); no event.
 	 */
-
 	public setCheck(ck: boolean) {
 		this._input.setCheck( ck );
 	}
 
 	/**
-	 * change the checkbox label
-	 * @param text 
+	 * Replaces the text of the label.
 	 */
-
 	public setLabel(text: string) {
 		this.query<Label>('label').setText( text );
 	}
 
 	/**
-	 * toggle the checkbox
+	 * Checks an unchecked box, unchecks a checked one; no event.
 	 */
-
 	public toggle() {
 		this.setCheck( !this.getCheck() );
 	}

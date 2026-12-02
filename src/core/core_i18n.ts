@@ -14,77 +14,75 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-
 /**
- * language definition
+ * A language: its texts, and the language asked for the texts it lacks.
  */
-
  interface Language {
-    name: string;
-    base: string;
-	src_translations: any;
-    translations: any;
+	name: string;			// its code: "fr", "en"...
+	base: string;			// the code of the language asked for a missing text; null: none
+	src_translations: any;	// the texts given to addTranslation, merged
+	translations: any;		// src_translations as proxies that ask the base for what is missing
 }
 
+// the languages created, by code
 let languages: Record<string,Language> = {
 };
 
 /**
- * create a new language
+ * Creates the language name, with no texts; an existing one is replaced.
  * @param name language name (code)
- * @param base base language (code)
+ * @param base the language (code) asked for the texts it lacks; null: none
  * @example:
  * ```js
  * createLanguage( 'en', 'fr' );
  * ```
  */
-
 export function createLanguage( name: string, base: string ) {
-    languages[name] = { 
-        name,
-        base,
+	languages[name] = { 
+		name,
+		base,
 		src_translations: {},
-        translations: {}
-    };
+		translations: {}
+	};
 }
 
 /**
- * check if the given language is known
+ * True when the language name was created.
  * @param name language name (code)
  */
-
 export function isLanguage( name: string ): boolean {
-    return languages[name]!==undefined;
+	return languages[name]!==undefined;
 }
 
 /**
- * build the language with given fragments
+ * Merges texts into the language name; an unknown language is ignored.
  * @param name language name (code)
- * @param parts misc elements that make the language
+ * @param parts objects of texts, merged in order: a later one wins
  * @example:
  * ```js
  * createLanguage( 'en', 'fr' );
  * const app = {
  * 	clients: {
  * 		translation1: "hello",
- *  }
+ * 	}
  * }
  * addTranslation( 'en', app );
  * ```
-  */
-
+ */
 export function addTranslation( name: string, ...parts: any[] ) {
-	
+
 	if( !isLanguage(name) ) {
 		return;
 	}
 
+	// the parts merged into the texts already given
 	const lang = languages[name];
-    
+
 	parts.forEach( p => {
 		_patch( lang.src_translations, p );
 	} );
 
+	// the proxies rebuilt over the merged texts
 	lang.translations = _proxyfy( lang.src_translations, lang.base, [] );
 
 	// the current language: _tr sees the new translations at once
@@ -94,24 +92,26 @@ export function addTranslation( name: string, ...parts: any[] ) {
 }
 
 /**
- * patch the base object with the given object
- * (real patch)
+ * Merges by into obj, deep; obj is modified.
  */
-
 function _patch( obj: any, by: any ) {
 
 	for( const n in by ) {
 		const src = by[n];
+
+		// a text replaces
 		if( typeof src === "string" ) {
 			obj[n] = src;
 		}
 		else {
+			// an array or an object that obj lacks (or holds as a text): copied, one level deep
 			if( Array.isArray(src) && (!obj[n] || !Array.isArray(obj[n])) ) {
 				obj[n] = [...src];
 			}
 			else if( !obj[n] || (typeof obj[n] !== "object") ) {
 				obj[n] = { ...src };
 			}
+			// one that obj holds too: merged key by key (an array by index)
 			else {
 				_patch( obj[n], by[n] );
 			}
@@ -120,15 +120,15 @@ function _patch( obj: any, by: any ) {
 }
 
 /**
- * create a proxy for all sub objects
- * (deep traverse)
+ * Copies obj as a tree of proxies, one per object level, that ask the language base
+ * for the texts they lack.
  * @param path where obj is, from _tr: [] for _tr itself, ["global"] for _tr.global
  */
-
 function _proxyfy( obj: any, base: string, path: string[] ) {
 
 	const result: any = {}
 
+	// an object gets its own proxies; a text or an array is kept as it is
 	for( const n in obj ) {
 		if( typeof obj[n]!=="string" && !Array.isArray(obj[n])) {
 			result[n] = _proxyfy( obj[n], base, [...path, n] );
@@ -141,18 +141,16 @@ function _proxyfy( obj: any, base: string, path: string[] ) {
 	return _mk_proxy( result, base, path );
 }
 
-
 /**
- * create a proxy for the given object
- * what is not found is asked to the base language, at the same path
+ * Wraps obj in a proxy: a key it lacks is asked to the language base, at the same path;
+ * with no base, the error is logged and undefined given.
  */
-
 function _mk_proxy( obj: any, base: string, path: string[] ) : any {
 	return new Proxy( obj, {
 		get: (target, prop) => {
 			const value = target[prop];
 
-			// a symbol is not a translation
+			// found, or a symbol, which is not a translation: as it is
 			if( value!==undefined || typeof prop==="symbol" ) {
 				return value;
 			}
@@ -164,6 +162,7 @@ function _mk_proxy( obj: any, base: string, path: string[] ) : any {
 				return _findBaseTrans( base, asked );
 			}
 
+			// no base: missing in every language of the chain
 			console.error( "I18N error: unable to find", '_tr.'+asked.join('.') );
 			return undefined;
 		}
@@ -171,14 +170,14 @@ function _mk_proxy( obj: any, base: string, path: string[] ) : any {
 }
 
 /**
- * the translation at path in the language base
- * its proxies look in their own base: the last language of the chain tells what is missing
+ * The translation at path in the language base; undefined when missing.
+ * Its proxies look in their own base: the last language of the chain logs what is missing.
  */
-
 function _findBaseTrans( base: string, path: string[] ) {
 
 	let trans = languages[base].translations;
 
+	// down the path, through the proxies of base
 	for( const p of path ) {
 		trans = trans[p];
 		if( trans===undefined ) {
@@ -190,32 +189,42 @@ function _findBaseTrans( base: string, path: string[] ) {
 }
 
 /**
- * current language state
+ * The language selected.
  */
-
 const current = {
-	name: "",
-	translations: {} as any,
+	name: "",					// its code
+	translations: {} as any,	// its proxies of texts
 };
 
 /**
- * stable translation object: forwards every access to the current language,
- * so references to _tr stay valid after selectLanguage
+ * Handler of _tr, a stable object: forwards every access to the current language,
+ * so references to _tr stay valid after selectLanguage.
  */
-
 const tr_handler: ProxyHandler<any> = {
+	/**
+	 * The text or the group of texts prop of the current language.
+	 */
 	get( _target, prop ) {
 		return current.translations[prop];
 	},
 
+	/**
+	 * True when the current language has prop itself; its base is not asked.
+	 */
 	has( _target, prop ) {
 		return prop in current.translations;
 	},
 
+	/**
+	 * The keys of the current language itself, not of its base.
+	 */
 	ownKeys( ) {
 		return Reflect.ownKeys( current.translations );
 	},
 
+	/**
+	 * prop of the current language as an enumerable property; undefined when it lacks it.
+	 */
 	getOwnPropertyDescriptor( _target, prop ) {
 		const value = current.translations[prop];
 
@@ -227,14 +236,17 @@ const tr_handler: ProxyHandler<any> = {
 	},
 };
 
+/**
+ * The texts of the current language (`_tr.global.ok`); the same object whatever the
+ * language selected.
+ */
 export const _tr: Partial<typeof fr> = new Proxy( {}, tr_handler );
- 
 
 /**
- * select the given language as current
- * @param name laguage name (code)
+ * Makes name the current language and returns _tr; an unknown language is ignored
+ * (undefined returned).
+ * @param name language name (code)
  */
-
 export function selectLanguage( name: string ) {
 
 	if( !isLanguage(name) ) {
@@ -248,24 +260,23 @@ export function selectLanguage( name: string ) {
 }
 
 /**
- * 
+ * The code of the current language.
  */
-
 export function getCurrentLanguage( ): string {
 	return current.name;
 }
 
-// :: LOCALE ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+// ### LOCALE ###################################################################
 
 // the formats of numbers, amounts and dates: the locale of the language (_tr.global.locale),
-// unless one is forced (Application.setLocale); the currency of the amounts
-let forced_locale: string = null;
+// unless one is forced (see Application.setLocale); the currency of the amounts
+let forced_locale: string = null;		// null: the locale of the language
 let currency = "EUR";
 
 /**
- * @internal the locale forced (null: the one of the language), the currency when given
+ * @internal Forces the locale (empty or null: the one of the language again), and the
+ * currency when given.
  */
-
 export function _setLocale( locale: string, cur?: string ) {
 	forced_locale = locale || null;
 	if( cur ) {
@@ -274,38 +285,31 @@ export function _setLocale( locale: string, cur?: string ) {
 }
 
 /**
- * the locale of the formats: the one forced by Application.setLocale, else the one of the
- * language ("fr-FR" for fr)
+ * The locale of the formats: the one forced (see Application.setLocale), else the one of
+ * the language ("fr-FR" for fr).
  */
-
 export function getCurrentLocale( ): string {
 	return forced_locale ?? _tr.global.locale ?? "fr-FR";
 }
 
 /**
- * the currency of the amounts: "EUR" unless Application.setLocale gave another
+ * The currency of the amounts: "EUR" unless another was forced (see Application.setLocale).
  */
-
 export function getCurrentCurrency( ): string {
 	return currency;
 }
 
 /**
- * 
+ * The codes of the languages created.
  */
-
 export function getAvailableLanguages( ): string[] {
 	return Object.keys( languages );
 }
 
-
-
-
 /**
- * language definition
- * x4 specific strings
+ * The texts of x4 in French: the root language, where every chain of bases ends;
+ * its shape is the type of _tr.
  */
-
 let fr = {
 	global: {
 		ok: 'OK',
@@ -342,7 +346,7 @@ let fr = {
 
 		date_input_formats: 'd/m/y|d.m.y|d m y|d-m-y|dmy',
 		date_format: 'D/M/Y',
-        date_time_format: 'D/M/Y H:I:S',
+		date_time_format: 'D/M/Y H:I:S',
 		locale: 'fr-FR',		// the formats of numbers, amounts, dates (Intl)
 
 		day_short: [ 'dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam' ],
@@ -399,8 +403,10 @@ let fr = {
 	}
 };
 
-/** @ignore */
-
+/**
+ * The texts of x4 in English.
+ * @ignore
+ */
 let en = {
 	global: {
 		ok: 'OK',
@@ -437,7 +443,7 @@ let en = {
 
 		date_input_formats: 'm/d/y|m.d.y|m d y|m-d-y|mdy',
 		date_format: 'M/D/Y',
-        date_time_format: 'M/D/Y H:I:S',
+		date_time_format: 'M/D/Y H:I:S',
 		locale: 'en-US',		// the formats of numbers, amounts, dates (Intl)
 
 		day_short: [ 'sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat' ],
@@ -493,8 +499,10 @@ let en = {
 	}
 };
 
-/** @ignore */
-
+/**
+ * The texts of x4 in Spanish.
+ * @ignore
+ */
 let es = {
 	global: {
 		ok: 'Aceptar',
@@ -531,7 +539,7 @@ let es = {
 
 		date_input_formats: 'd/m/y|d.m.y|d m y|d-m-y|dmy',
 		date_format: 'D/M/Y',
-        date_time_format: 'D/M/Y H:I:S',
+		date_time_format: 'D/M/Y H:I:S',
 		locale: 'es-ES',		// the formats of numbers, amounts, dates (Intl)
 
 		day_short: [ 'dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb' ],
@@ -587,8 +595,10 @@ let es = {
 	}
 };
 
-/** @ignore */
-
+/**
+ * The texts of x4 in German.
+ * @ignore
+ */
 let de = {
 	global: {
 		ok: 'OK',
@@ -625,7 +635,7 @@ let de = {
 
 		date_input_formats: 'd.m.y|d/m/y|d m y|d-m-y|dmy',
 		date_format: 'D.M.Y',
-        date_time_format: 'D.M.Y H:I:S',
+		date_time_format: 'D.M.Y H:I:S',
 		locale: 'de-DE',		// the formats of numbers, amounts, dates (Intl)
 
 		day_short: [ 'So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa' ],
@@ -681,6 +691,7 @@ let de = {
 	}
 };
 
+// the languages of x4; a key english lacks is taken in french
 createLanguage( 'fr', null );
 addTranslation( 'fr', fr );
 
@@ -695,8 +706,3 @@ createLanguage( 'de', 'en' );
 addTranslation( 'de', de );
 
 selectLanguage( 'fr' );	// by default
-
-
-
-
-

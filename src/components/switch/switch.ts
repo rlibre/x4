@@ -16,7 +16,6 @@
 
 import { Component, ComponentProps, makeUniqueComponentId } from '../../core/component';
 
-//import { Checkbox } from '@controls/controls';
 import { Input } from '../input/input';
 import { Label } from '../label/label';
 import { HBox } from '../boxes/boxes';
@@ -26,11 +25,12 @@ import "./switch.module.scss";
 interface SwitchProps extends ComponentProps {
 	label: string;
 	checked?: boolean;
-	value?: string;
+	value?: string;	// sent by a <form> of the browser when checked
 	name?: string;	// with it, a Form reads and writes the switch (a boolean)
 }
 
 /**
+ * An on/off switch: a checkbox drawn as a track and its thumb, the label after it.
  * cls "square": the track and the thumb with corners barely rounded; "danger": the colour of an
  * alert when on.
  *
@@ -44,10 +44,12 @@ interface SwitchProps extends ComponentProps {
  * --switch-thumb
  * ```
  */
-
 export class Switch extends HBox<SwitchProps> {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the track, its checkbox and thumb, and the label.
+	 */
 	constructor(props: SwitchProps ) {
 		super( props );
 
@@ -62,7 +64,7 @@ export class Switch extends HBox<SwitchProps> {
 					new Input( { type: "checkbox", id: inputId, name: props.name, value: props.value, checked: props.checked, attrs: { role: "switch" } } ),
 					new Component( { cls: "thumb" } ),
 				]
-	 		} ),
+			 } ),
 			new Label( {
 				tag: "label",
 				text: props.label,
@@ -70,6 +72,5 @@ export class Switch extends HBox<SwitchProps> {
 			}),
 		])
 
-		
 	}
 }

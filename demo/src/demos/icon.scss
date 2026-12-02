@@ -2,10 +2,12 @@
 .icon-row {
 	gap: 12px;
 
+	// the svg of these demos have no fill: the color of the icon is the one of its text
 	> .x4icon {
 		width: 32px;
 		height: 32px;
 		color: var( --text-primary );
+		fill: currentColor;
 
 		&.red {
 			color: var( --color-red-600 );

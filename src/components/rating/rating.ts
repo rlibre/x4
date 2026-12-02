@@ -28,19 +28,18 @@ interface RatingEventMap extends ComponentEvents {
 	change: EvChange;
 }
 
-
-
 export interface RatingProps extends ComponentProps {
-	steps?: number;
-	value?: number;
-	icon?: string;
-	name?: string; 
+	steps?: number;		// count of stars; 5 by default
+	value?: number;		// count of stars lit; 0: none
+	icon?: string;		// the shape of a star; none: a solid star
+	name?: string;		// the field name in a Form
 
 	change?: EventCallback<EvChange>;
 }
 
 /**
- * 
+ * A row of stars: a click on one lights it and the ones before it.
+ *
  * @cssvar
  * ```
  * --rating
@@ -48,12 +47,14 @@ export interface RatingProps extends ComponentProps {
  * --rating-checked
  * ```
  */
-
 export class Rating extends HBox<RatingProps,RatingEventMap> {
 	static classPrefix = "x4";
 
-	private m_els: Component[];
+	#els: Component[];		// the stars, in order
 
+	/**
+	 * Builds the stars, lit by props.value.
+	 */
 	constructor( props: RatingProps ) {
 		super( props );
 
@@ -65,46 +66,64 @@ export class Rating extends HBox<RatingProps,RatingEventMap> {
 			this.setAttribute( "name", props.name );
 		}
 
-		this.addDOMEvent( 'click', (e) => this._on_click(e) );
-		this._update( );
+		this.addDOMEvent( 'click', (e) => this.#on_click(e) );
+		this.#update( );
 	}
 
-	// value: the count of stars that are lit, 0 for none
-	private _update( ) {
+	/**
+	 * Builds the stars again, by the steps, the shape and the value.
+	 */
+	#update( ) {
 		const props = this.props;
 		const shape = props.icon ?? icons.star.solid;
 		const value = props.value ?? 0;
 
-		this.m_els = [];
+		this.#els = [];
+
 		for( let i=0; i<props.steps; i++ ) {
-			this.m_els.push( new Icon( { cls: i < value ? 'item checked' : 'item', iconId: shape } ) );
+			this.#els.push( new Icon( { cls: i < value ? 'item checked' : 'item', iconId: shape } ) );
 		}
 
-		this.setContent( this.m_els );
+		this.setContent( this.#els );
 	}
 
+	/**
+	 * Gives the count of stars lit, 0 for none.
+	 */
 	getValue( ) {
 		return this.props.value ?? 0;
 	}
 
+	/**
+	 * Lights the first v stars; no event.
+	 */
 	setValue( v: number ) {
 		this.props.value = v;
-		this.m_els.forEach( ( c, i ) => c.setClass( 'checked', i < v ) );
+		this.#els.forEach( ( c, i ) => c.setClass( 'checked', i < v ) );
 	}
 
+	/**
+	 * Sets the count of stars; the value is kept.
+	 */
 	setSteps( n: number ) {
 		this.props.steps = n;
-		this._update( );
+		this.#update( );
 	}
 
+	/**
+	 * Sets the icon of the stars.
+	 */
 	setShape( icon: string ) {
 		this.props.icon = icon;
-		this._update( );
+		this.#update( );
 	}
 
-	// the star clicked: its svg, or the Icon itself
-	private _on_click( ev: MouseEvent ) {
-		const n = this.m_els.findIndex( c => c.contains( ev.target as Node ) );
+	/**
+	 * A click on a star sets the value to its rank, and fires `change`.
+	 */
+	#on_click( ev: MouseEvent ) {
+		// the star clicked: its svg, or the Icon itself
+		const n = this.#els.findIndex( c => c.contains( ev.target as Node ) );
 		if( n>=0 ) {
 			// the star of the value, clicked again: none is lit
 			this.setValue( n+1===this.props.value ? 0 : n+1 );
@@ -112,11 +131,16 @@ export class Rating extends HBox<RatingProps,RatingEventMap> {
 		}
 	}
 
+	/**
+	 * Gives a "form-element": a Form reads and sets the value as a number.
+	 */
 	override queryInterface<T extends IComponentInterface>( name: string ): T {
 		if( name=="form-element" ) {
 			const i: IFormElement = {
 				getRawValue: ( ) => this.getValue( ),
-				setRawValue: ( v: any ) => { this.setValue( +v ); },
+				setRawValue: ( v: any ) => {
+					this.setValue( +v );
+				},
 				isValid: ( ) => true,
 			};
 

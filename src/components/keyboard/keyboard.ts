@@ -25,8 +25,6 @@ import icon_bksp from "./delete-left.svg";
 import icon_shift from "./arrow-up.svg";
 import icon_hide from "./eye-slash.svg";
 
-
-
 /**
  * A layout is the place of the 26 letters (its base) and the letters that
  * a language adds to them (its extra), shown on a page of their own,
@@ -40,20 +38,26 @@ import icon_hide from "./eye-slash.svg";
  */
 
 type KbBase = "azerty" | "qwerty" | "qwertz";
-type KbMode = "alpha" | "accents" | "symbols" | "number" | "date";
+type KbMode = "alpha" | "accents" | "symbols" | "number" | "date";		// the page shown
 
 interface KbLayout {
-	base: KbBase;
-	extra: string;
+	base: KbBase;		// the place of the 26 letters
+	extra: string;		// the letters the language adds, separated by spaces; "" for none
 }
 
+// A row is its keys, separated by spaces. A "{n}" key does not type its text:
+// {0} no key, {1} a blank key, {2} backspace, {3} next field, {4} shift,
+// {5} to the number pad, {6} space, {7} hides the keyboard, {8} back to the letters,
+// {9} an empty place, {10} to the extra letters, {11} to the signs.
+
+// the three rows of letters of each base
 const kb_bases: Record<KbBase,string[]> = {
 	azerty: [ "a z e r t y u i o p", "q s d f g h j k l m", "w x c v b n" ],
 	qwerty: [ "q w e r t y u i o p", "a s d f g h j k l", "z x c v b n m" ],
 	qwertz: [ "q w e r t z u i o p", "a s d f g h j k l", "y x c v b n m" ],
 };
 
-// by language
+// the layout of each language, by its code
 const kb_langs: Record<string,KbLayout> = {
 	cs: { base: "qwertz", extra: "á č ď é ě í ň ó ř š ť ú ů ý ž" },
 	da: { base: "qwerty", extra: "æ ø å" },
@@ -88,16 +92,18 @@ const kb_countries: Record<string,Partial<KbLayout>> = {
 	"nl-BE": { base: "azerty" },
 };
 
+// the first row of the letter page: the digits, or the signs in upper case
 const kb_digits = "1 2 3 4 5 6 7 8 9 0";
-const kb_signs = "! @ # $ % ^ & * ( ) _ +";
+const kb_signs = "§ @ # $ % ^ & * ( ) _ +";
 
-// the page of the signs, that the letters do not have
+// the page of the signs, called by {11}
 const kb_symbols = [
 	"- / : ; ( ) € & @ \"",
-	"\\ | ~ _ ` § £ $ ^ %",
+	"\\ | ~ _ ` ! £ $ ^ %",
 	"[ ] { } < > = + * #",
 ];
 
+// the pads of the number and date fields
 const kb_pads = {
 	number: [
 		"1 2 3 {2}",
@@ -116,11 +122,11 @@ const kb_pads = {
 const KB_MAX_EXTRA = 12;		// keys on a row of extra letters, as many as there are signs
 
 /**
- * "de-CH", "de_ch", "de": the layout of the country, or else the one of
- * its language. A language that is not known gets a QWERTY.
+ * The layout of a locale ("de-CH", "de_ch", "de"): the one of its country, or else the one of
+ * its language. A language that is not known gets the English QWERTY.
  */
-
 function findLayout( locale: string ): KbLayout {
+	// the layout of the language
 	const [lang, country] = locale.replace( "_", "-" ).split( "-" );
 
 	let layout = kb_langs[lang.toLowerCase( )];
@@ -128,6 +134,7 @@ function findLayout( locale: string ): KbLayout {
 		layout = kb_langs.en;
 	}
 
+	// a country changes what its keyboard does differently
 	if( country ) {
 		const own = kb_countries[lang.toLowerCase( ) + "-" + country.toUpperCase( )];
 		if( own ) {
@@ -138,6 +145,9 @@ function findLayout( locale: string ): KbLayout {
 	return layout;
 }
 
+/**
+ * The keys of a row in upper case; a key whose upper case is not one letter stays as it is.
+ */
 function upperKeys( line: string ): string {
 	return line.split( " " ).map( key => {
 		const up = key.toUpperCase( );
@@ -146,19 +156,20 @@ function upperKeys( line: string ): string {
 }
 
 /**
- * the extra letters, on rows of the same length
+ * The extra letters, on rows of KB_MAX_EXTRA keys at most, all of the same length but the last.
  */
-
 function extraLines( extra: string ): string[] {
 	if( !extra ) {
 		return [];
 	}
 
+	// as few rows as possible, the keys shared evenly between them
 	const keys = extra.split( " " );
 	const count = Math.ceil( keys.length / KB_MAX_EXTRA );
 	const size = Math.ceil( keys.length / count );
 
 	const lines: string[] = [];
+
 	for( let i=0; i<keys.length; i+=size ) {
 		lines.push( keys.slice( i, i+size ).join( " " ) );
 	}
@@ -166,7 +177,11 @@ function extraLines( extra: string ): string[] {
 	return lines;
 }
 
+/**
+ * The rows of the letter page, in lower or upper case.
+ */
 function letterLines( layout: KbLayout, upper: boolean ): string[] {
+	// the letters of the base
 	let [l1, l2, l3] = kb_bases[layout.base];
 
 	if( upper ) {
@@ -175,6 +190,7 @@ function letterLines( layout: KbLayout, upper: boolean ): string[] {
 		l3 = upperKeys( l3 );
 	}
 
+	// digits or signs above; backspace, next and a shift at each end around the letters
 	return [
 		upper ? kb_signs : kb_digits,
 		l1 + " {2}",
@@ -185,9 +201,8 @@ function letterLines( layout: KbLayout, upper: boolean ): string[] {
 }
 
 /**
- * the page called by {10}: the extra letters
+ * The rows of the page called by {10}: the extra letters, then shift, backspace and next.
  */
-
 function accentLines( layout: KbLayout, upper: boolean ): string[] {
 	let extra = extraLines( layout.extra );
 	if( upper ) {
@@ -202,9 +217,8 @@ function accentLines( layout: KbLayout, upper: boolean ): string[] {
 }
 
 /**
- * the page called by {11}: the signs
+ * The rows of the page called by {11}: the signs, backspace and next.
  */
-
 function symbolLines( layout: KbLayout ): string[] {
 	const [s1, s2, s3] = kb_symbols;
 
@@ -217,11 +231,10 @@ function symbolLines( layout: KbLayout ): string[] {
 }
 
 /**
- * the last row of the pages of letters: the key of the page that is shown
- * is replaced by {8} at its place, to come back to the letters.
- * no key of the extra letters when the language has none
+ * The last row of the pages of letters and signs: 123, extra letters, signs, space, apostrophe,
+ * hide. The key of the page shown becomes {8}, back to the letters; no key of extra letters
+ * when the language has none.
  */
-
 function bottomLine( layout: KbLayout, page: "alpha" | "accents" | "symbols" ): string {
 	const accents = !layout.extra ? "" : page=="accents" ? "{8} " : "{10} ";
 	const symbols = page=="symbols" ? "{8} " : "{11} ";
@@ -230,23 +243,21 @@ function bottomLine( layout: KbLayout, page: "alpha" | "accents" | "symbols" ): 
 }
 
 /**
- * the text of the key that calls the extra letters: the first two of them
+ * The text of the key that calls the extra letters: the first two of them, with no space.
  */
-
 function accentLabel( layout: KbLayout, upper: boolean ): string {
 	const label = layout.extra.split( " " ).slice( 0, 2 ).join( " " );
 	return ( upper ? upperKeys( label ) : label ).replace( " ", "" );
 }
 
 /**
- * the keys that draw the keyboard again: shift, 123, abc, accents, signs
+ * true for the keys that draw the keyboard again: shift, 123, abc, extra letters, signs.
  */
-
 function redrawKey( key: number ) {
 	return key==4 || key==5 || key==8 || key==10 || key==11;
 }
 
-
+// the input types that have a caret and a selection (selectionStart, selectionEnd)
 const RE_sel = /text|password|search|tel|url/i;
 
 interface KeyboardProps extends BoxProps {
@@ -264,6 +275,9 @@ interface KeyboardProps extends BoxProps {
 }
 
 /**
+ * A keyboard on the screen: it shows itself when an input field takes the focus, on the page of
+ * its type (letters, number or date pad), and types into it.
+ *
  * @cssvar
  * ```
  * --keyboard-key-background
@@ -278,33 +292,38 @@ export class Keyboard extends HBox<KeyboardProps>
 {
 	static classPrefix = "x4";
 
-	mode: KbMode;
-	upper: boolean;
-	locale: string;
-	keyboard: Box;
-	visible: boolean;
-	input: HTMLInputElement;
+	mode: KbMode;				// the page shown
+	upper: boolean;			// true: shift is on, upper case letters and signs
+	locale: string;				// the language of the keys: "fr-FR", "de-CH", "pl"...
+	keyboard: Box;				// the rows of keys, built again on each redraw
+	visible: boolean;			// true: a field that takes the keyboard has the focus
+	input: HTMLInputElement;	// the field the keys type in
 
-	// the pointerdown handled last (see handleKeyEvent)
-	private handled: UIEvent = null;
+	#handled: UIEvent = null;	// the pointerdown handled last, not to handle it twice
 
-    constructor( props: KeyboardProps )  {
-        super( { ...props, id: 'v-keyboard' } );
+	/**
+	 * Builds the keyboard, hidden, and follows the focus of the document. Its id is always
+	 * "v-keyboard".
+	 */
+	constructor( props: KeyboardProps )  {
+		super( { ...props, id: 'v-keyboard' } );
 
-        this.mode   = 'alpha';
-        this.upper  = false;
-        this.locale = props.locale ?? 'fr-FR';
+		// the letters in lower case
+		this.mode   = 'alpha';
+		this.upper  = false;
+		this.locale = props.locale ?? 'fr-FR';
 		this.visible = false;
-        
-        document.addEventListener( 'focusin', (e) => this.handleFocus(e.target as Element,true), false );
-        document.addEventListener( 'focusout', (e) => this.handleFocus(e.target as Element,false), false );
+
+		// the focus in the whole document shows or hides it; hidden at start
+		document.addEventListener( 'focusin', (e) => this.#handleFocus(e.target as Element,true), false );
+		document.addEventListener( 'focusout', (e) => this.#handleFocus(e.target as Element,false), false );
 
 		this.hide( );
 
-		// a key: each contact, a finger or the mouse, the second tap of a quick double tap too.
-		// not the keys that draw the keyboard again, they act on the click
+		// a key acts on its pointerdown: each contact, a finger or the mouse, the second tap of a
+		// quick double tap too. Not the keys that draw the keyboard again, they act on the click
 		this.addDOMEvent( "pointerdown", (e) => {
-			this.handleKeyEvent( e );
+			this.#handleKeyEvent( e );
 		});
 
 		// the focus stays in the field
@@ -319,26 +338,28 @@ export class Keyboard extends HBox<KeyboardProps>
 			e.stopPropagation( );
 		});
 
-		// for slow people
+		// a long press opens no menu
 		this.addDOMEvent( "contextmenu", (e) => {
 			e.preventDefault( );
 			e.stopPropagation( );
 		});
-    }
+	}
 
+	/**
+	 * Scales the keyboard; perc in percent, 100 for its normal size.
+	 */
 	setZoom( perc: number ) {
 		this.setStyleVariable( '--keyboard-zoom', perc+'%' );
 	}
 
 	/**
-	 * Change the language of the keys.
+	 * Changes the language of the keys.
 	 * @param locale - "fr-FR", "de-CH", "pl"... A country that has no keyboard
 	 * of its own gets the one of its language, a language that is not known a QWERTY.
 	 *
 	 * @example
 	 * keyboard.setLocale( "de-CH" );
 	 */
-
 	setLocale( locale: string ) {
 		this.locale = locale;
 
@@ -349,309 +370,350 @@ export class Keyboard extends HBox<KeyboardProps>
 
 		// drawn at least once
 		if( this.keyboard ) {
-			this._redraw( );
+			this.#redraw( );
 		}
 	}
 
 	/**
-	 * 
+	 * A pointerdown on the keyboard: the key under it acts at once, except the keys that draw
+	 * the keyboard again, which act on the click.
 	 */
-
-    private handleKeyEvent( e: UIEvent ) {
+	#handleKeyEvent( e: UIEvent ) {
 		// the key backspace listens to pointerdown too (its autorepeat): this handler is
 		// called for its node and for the keyboard, the same event twice; one key only
-		if( e===this.handled ) {
+		if( e===this.#handled ) {
 			return;
 		}
-		this.handled = e;
 
-        let target = e.target as HTMLElement;
-        let key;
+		this.#handled = e;
 
-        while( target!==this.dom ) {
-            if( target.hasAttribute('data-key') ) {
-                key = parseInt(target.getAttribute('data-key'), 10);
-                break;
-            }
+		// the key: the first element that carries data-key, from the target up to the keyboard
+		let target = e.target as HTMLElement;
+		let key;
 
-            target = target.parentNode as HTMLElement;
-        }
+		while( target!==this.dom ) {
+			if( target.hasAttribute('data-key') ) {
+				key = parseInt(target.getAttribute('data-key'), 10);
+				break;
+			}
 
+			target = target.parentNode as HTMLElement;
+		}
+
+		// no key, or one that acts on the click
 		if( !key || redrawKey( key ) ) {
 			return;
 		}
 
-		this._handleKey( key );
+		this.#handleKey( key );
 	}
 
-	private _handleKey( key: number ) {
-        switch( key ) {
-            // bk space
-            case 2: {
-                this.fireKey( 0, this._backspace );
-                break;
-            }
+	/**
+	 * Does what a key does: a "{n}" key its action, any other types its character (key is its
+	 * char code).
+	 */
+	#handleKey( key: number ) {
+		switch( key ) {
+			// backspace
+			case 2: {
+				this.#fireKey( 0, this.#backspace );
+				break;
+			}
 
-            // return
-            case 3: {
-                this._focusNext( );
-                break;
-            }
+			// next: the focus goes to the next field
+			case 3: {
+				this.#focusNext( );
+				break;
+			}
 
-            // shift
-            case 4: {
-                this.upper = !this.upper;
-                this._redraw( );
-                break;
-            }
+			// shift
+			case 4: {
+				this.upper = !this.upper;
+				this.#redraw( );
+				break;
+			}
 
-            // num + sym
-            case 5: {
-                this._switchMode( "number" );
-                break;                
-            }
+			// 123: the number pad
+			case 5: {
+				this.#switchMode( "number" );
+				break;                
+			}
 
-            // space
-            case 6: {
-                this.fireKey( 32, this._insertChar );
-                break;
-            }
+			// space
+			case 6: {
+				this.#fireKey( 32, this.#insertChar );
+				break;
+			}
 
-            // hide
-            case 7: {
-                this.hide( );
-                break;
-            }
+			// hide
+			case 7: {
+				this.hide( );
+				break;
+			}
 
-            case 8: {
-                this._switchMode( "alpha" );
-                break;
-            }
+			// abc: back to the letters
+			case 8: {
+				this.#switchMode( "alpha" );
+				break;
+			}
 
-            // extra letters
-            case 10: {
-                this._switchMode( "accents" );
-                break;
-            }
+			// extra letters
+			case 10: {
+				this.#switchMode( "accents" );
+				break;
+			}
 
-            // signs
-            case 11: {
-                this._switchMode( "symbols" );
-                break;
-            }
+			// signs
+			case 11: {
+				this.#switchMode( "symbols" );
+				break;
+			}
 
-            default: {
-                this.fireKey( key, this._insertChar );
-                break;
-            }
-        }
-    }
+			// a character
+			default: {
+				this.#fireKey( key, this.#insertChar );
+				break;
+			}
+		}
+	}
 
 	/**
-	 * 
+	 * Moves the focus to the next field of the application.
 	 */
-
-    private _focusNext( ) {
-        Application.instance().focusNext( true );
-    }
+	#focusNext( ) {
+		Application.instance().focusNext( true );
+	}
 
 	/**
-	 * 
+	 * Shows another page of keys.
 	 */
-
-	private _switchMode( m: KbMode ) {
+	#switchMode( m: KbMode ) {
 		this.mode = m;
-		this._redraw( );
+		this.#redraw( );
 	}
 
 	/**
-	 * 
+	 * Builds the keys of the page shown again, in place of the old ones.
 	 */
-
-    private _redraw( ) {
+	#redraw( ) {
 		this.setContent( [
 			this.keyboard = new VBox( {
 				id: "kb",
 				cls: this.mode,
-				content: this._createContent( ),
+				content: this.#createContent( ),
 			}),
-        ] );
-    }
+		] );
+	}
 
-    private _scrollIntoView( el: HTMLElement ) {
-        
-        let parent = el.parentElement ;
+	/**
+	 * Scrolls el into view when it is out of its first parent that has an overflow-y in its
+	 * style attribute; nothing when no parent has one.
+	 */
+	#scrollIntoView( el: HTMLElement ) {
 
-        while( parent!=document.body ) {
-            
-            if( parent.style.overflowY!=='' ) {
-                let targ  = el.getBoundingClientRect( );
-                let bound = parent.getBoundingClientRect( );
+		// the first parent with an overflow-y in its style attribute
+		let parent = el.parentElement ;
 
-                if( targ.top<bound.top ) {
-                    el.scrollIntoView( true );
-                }
-                else if( targ.bottom>bound.bottom ) {
-                    el.scrollIntoView( false );
-                }
-                break;
-            }
+		while( parent!=document.body ) {
 
-            parent = parent.parentElement;
-        }
-        
-        //el.scrollIntoView( false );
-    }
+			// el above it: shown at its top; below it: at its bottom
+			if( parent.style.overflowY!=='' ) {
+				let targ  = el.getBoundingClientRect( );
+				let bound = parent.getBoundingClientRect( );
 
-    private _updateVis = ( ) => {
-        
-        if( this.visible ) {
-            if( this.input ) {
+				if( targ.top<bound.top ) {
+					el.scrollIntoView( true );
+				}
+				else if( targ.bottom>bound.bottom ) {
+					el.scrollIntoView( false );
+				}
+
+				break;
+			}
+
+			parent = parent.parentElement;
+		}
+	}
+
+	/**
+	 * Applies the last focus change: shows the keyboard on the field, on the page of its type, or
+	 * hides it.
+	 */
+	#updateVis = ( ) => {
+
+		if( this.visible ) {
+			if( this.input ) {
 				const type = this.input.type;
 
-                if( type=='check' || type=="radio" ) {
-                    this.hide( );
-                    this.input = null;        
-                }
-                else {
-                    this.show( );
-                    this._scrollIntoView( this.input );
+				// a checkbox or a radio takes no keyboard
+				if( type=='check' || type=="radio" ) {
+					this.hide( );
+					this.input = null;        
+				}
+				else {
+					// shown, the field in view
+					this.show( );
+					this.#scrollIntoView( this.input );
 
-                    const dtype = this.input.getAttribute( "data-type" );
+					// the page of its type, or of its data-type: number pad, date pad, letters in lower case
+					const dtype = this.input.getAttribute( "data-type" );
 
-                    if( type==='number' || dtype==='number' ) {
-                        this._switchMode( "number" )
-                    }
-                    else if( type==='date' || dtype==='date' ) {
-                        this._switchMode( "date");
-                    }
-                    else {
-                        this.upper = false;
-                        this._switchMode( "alpha" );
-                    }
-                }
-            }
-        }
-        else {
-            this.hide( );
-            this.input = null;
-        }
+					if( type==='number' || dtype==='number' ) {
+						this.#switchMode( "number" )
+					}
+					else if( type==='date' || dtype==='date' ) {
+						this.#switchMode( "date");
+					}
+					else {
+						this.upper = false;
+						this.#switchMode( "alpha" );
+					}
+				}
+			}
+		}
+		else {
+			// no field has the focus: hidden
+			this.hide( );
+			this.input = null;
+		}
 	}
-	
-	/**
-	 * 
-	 */
 
+	/**
+	 * Shows the keyboard on el as if it took the focus; el.dom must be the <input> itself,
+	 * anything else hides the keyboard.
+	 */
 	showOn( el: Component ) {
-		this.handleFocus( el.dom, true );
+		this.#handleFocus( el.dom, true );
 	}
 
 	/**
-	 * 
+	 * A focus change: a field that takes the keyboard (an input, not read-only, not a checkbox,
+	 * radio, range or file) shows it, anything else hides it. Applied 200 ms later, the last
+	 * change only.
 	 */
+	#handleFocus( target: Element, enter: boolean ) {
 
-    private handleFocus( target: Element, enter: boolean ) {
-		
-        if( enter ) {
-            if( target.tagName=='INPUT' ) {
+		// a field that takes the keyboard: it types there
+		if( enter ) {
+			if( target.tagName=='INPUT' ) {
 				const input = target as HTMLInputElement;
 				if( !input.readOnly && 
 					input.type!='checkbox' && input.type!='radio' && 
 					input.type!='range' && input.type!='file' ) {
 					this.input = input;
 					this.visible = true;
-					this.setTimeout( "vis", 200, this._updateVis );
+					this.setTimeout( "vis", 200, this.#updateVis );
 					return;
 				}
-            }
+			}
 		}
-		
-        this.visible = false;
-        this.setTimeout( "vis", 200, this._updateVis );
-    }
+
+		// anything else hides it
+		this.visible = false;
+		this.setTimeout( "vis", 200, this.#updateVis );
+	}
 
 	/**
-	 * 
+	 * Puts ch in place of the selection of text, the caret after it. Returns the new text;
+	 * caret ({ start, end }) is moved.
 	 */
+	#insertChar(caret: any, text: string, ch: string ) {
+		text = text.substring(0, caret.start) + ch.toString() + text.substring(caret.end);
+		caret.start += ch.length;
+		caret.end = caret.start;
+		return text;
+	}
 
-    private _insertChar(caret: any, text: string, ch: string ) {
-        text = text.substring(0, caret.start) + ch.toString() + text.substring(caret.end);
-        caret.start += ch.length;
-        caret.end = caret.start;
-        return text;
-    }
-
-    /**
-	 * 
+	/**
+	 * Removes the selection, or else the character before the caret (none at the start of the
+	 * text). Returns the new text; caret ({ start, end }) is moved back.
 	 */
+	#backspace(caret: any, text: string ) {
+		// a selection: it is removed, the caret at its start
+		const hasSelection = caret.end > caret.start;
+		if( hasSelection ) {
+			text = text.substring(0, caret.start) + text.substring(caret.end);
+			caret.end = caret.start;
+			return text;
+		}
 
-    private _backspace(caret: any, text: string ) {
-        text = text.substring(0, caret.start - 1) + text.substring(caret.start);
-        caret.start -= 1;
-        caret.end = caret.start;
-        return text;
-    }
+		// at the start of the text: nothing before the caret
+		if( caret.start==0 ) {
+			return text;
+		}
+
+		// else the character before the caret
+		text = text.substring(0, caret.start - 1) + text.substring(caret.start);
+		caret.start -= 1;
+		caret.end = caret.start;
+		return text;
+	}
     
-    /**
-	 * 
+	/**
+	 * The caret of the field, { start, end }: its selection, or the end of its text for the types
+	 * that have no selection (number, email...).
 	 */
+	#getCaret( ) {
 
-    private _getCaret( ) {
-        
-        if( this.input && RE_sel.test(this.input.type) ) { 
-            let pos = {
-                start: this.input.selectionStart || 0,
-                end: this.input.selectionEnd || 0
-            };
+		// the selection, its end never before its start
+		if( this.input && RE_sel.test(this.input.type) ) {
+			let pos = {
+				start: this.input.selectionStart || 0,
+				end: this.input.selectionEnd || 0
+			};
 
-            if (pos.end < pos.start) {
+			if (pos.end < pos.start) {
 				pos.end = pos.start;
 			}
 
-            return pos;
-        }
-        else {
-            let length = this.input.value.length;
-            return  {
-                start: length,
-                end: length
-            };
-        }
-    }
+			return pos;
+		}
+		else {
+			// no selection: the keys type at the end
+			let length = this.input.value.length;
+			return  {
+				start: length,
+				end: length
+			};
+		}
+	}
 
-    /**
-	 * 
+	/**
+	 * Puts the caret back in the field, for the types that have a selection.
 	 */
+	#restoreCaretPos( caret: any ) {
+		if( RE_sel.test(this.input.type) ) {
+			this.input.selectionStart = caret.start;
+			this.input.selectionEnd = caret.end;
+		}
+	}
 
-    private _restoreCaretPos( caret: any ) {
-        if( RE_sel.test(this.input.type) ) {
-            this.input.selectionStart = caret.start;
-            this.input.selectionEnd = caret.end;
-        }
-    }
-
-    /**
-	 * 
+	/**
+	 * Types a key in the field: cb (#insertChar or #backspace) changes its text at the caret,
+	 * given the character of the char code key.
 	 */
+	#fireKey( key: number, cb: Function ) {
+		// the text changed at the caret, then the caret put back
+		let caret = this.#getCaret( );
+		const before = this.input.value;
+		const text = cb.call( this, caret, before, String.fromCharCode(key) );
+		this.input.value = text;
+		this.#restoreCaretPos(caret);
 
-    private fireKey( key: number, cb: Function ) {
-        let caret = this._getCaret( );
-        let text  = this.input.value;
-        text = cb.call( this, caret, text, String.fromCharCode(key) );
-        this.input.value = text;
-        this._restoreCaretPos(caret);
+		// the field tells its change, only when its text changed: input, then change
+		const changed = text !== before;
+		if( changed ) {
+			this.input.dispatchEvent(new Event('input',  { bubbles: true }));
+			this.input.dispatchEvent(new Event('change', { bubbles: true }));
+		}
+	}
 
-        //<eco: fire change event
-        this.input.dispatchEvent(new Event('input',  { bubbles: true }));
-        this.input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
-    /**
-	 * 
+	/**
+	 * Builds the rows of keys of the page shown, one button per key.
 	 */
-
-    private _createContent( ) {
-        let     lines: string[];
+	#createContent( ) {
+		// the rows of the page shown
+		let     lines: string[];
 		const layout = findLayout( this.locale );
 
 		if( this.mode=="number" || this.mode=="date" ) {
@@ -672,29 +734,33 @@ export class Keyboard extends HBox<KeyboardProps>
 			lines = letterLines( layout, this.upper );
 		}
 
-        let     result: Box[] = [];
+		// a row of buttons per line
+		let     result: Box[] = [];
         
 		for( let j=0; j<lines.length; j++ ) {
         
-          	const line = lines[j].split(' ');
+			  const line = lines[j].split(' ');
             
-            let tl: Component[] = [];
+			let tl: Component[] = [];
 
-            for( let i=0; i<line.length; i++ ) {
+			for( let i=0; i<line.length; i++ ) {
 
-                let cls = 'tch c'+i;
-                let content = line[i];
-                let key;
+				// a key: its class tells its place in the row
+				let cls = 'tch c'+i;
+				let content = line[i];
+				let key;
 				let icon = null;
 				let repeat = false;
 
-                if( content.length>2 && content[0]=='{' && content[content.length-1]=='}') {
+				// a "{n}" key: its text, icon and class; n is its data-key
+				if( content.length>2 && content[0]=='{' && content[content.length-1]=='}') {
                     
-                    let c = parseInt(content.substring(1, content.length - 1), 10 );
+					let c = parseInt(content.substring(1, content.length - 1), 10 );
 					
-                    switch( c ) {
+					switch( c ) {
+						// {0} or a code not known: no key
 						default:
-						case 0: 
+						case 0:
 						{
 							content = '';       
 							cls += ' x4hidden';
@@ -707,6 +773,7 @@ export class Keyboard extends HBox<KeyboardProps>
 							break;
 						}
 
+						// backspace repeats while it is held
 						case 2:
 						{
 							repeat = true;
@@ -760,7 +827,8 @@ export class Keyboard extends HBox<KeyboardProps>
 							break;
 						}
 
-						case 9: 
+						// an empty place, its width kept
+						case 9:
 						{
 							content = '';
 							cls += ' cplace';
@@ -780,15 +848,16 @@ export class Keyboard extends HBox<KeyboardProps>
 							cls += ' csymbols';
 							break;
 						}
-                    }
+					}
 
-                    key = c;
-                }
-                else {
-                    key = line[i].charCodeAt(0);
-                }
+					key = c;
+				}
+				else {
+					// any other types its character: its char code is its data-key
+					key = line[i].charCodeAt(0);
+				}
 
-                let el = new Button( { 
+				let el = new Button( { 
 					cls, 
 					label: content, 
 					attrs: {'data-key': key}, 
@@ -796,18 +865,19 @@ export class Keyboard extends HBox<KeyboardProps>
 					autorepeat: repeat, 
 					click: ( e ) => {
 						// the keys that draw the keyboard again act on the click: the mousedown
-						// that follows a pointerdown would go to a key no longer in the page
+						// that follows a pointerdown would go to a key no longer in the page.
+						// The repeats of backspace come here too
 						if( e.repeat || redrawKey( key ) ) {
-							this._handleKey( key )
+							this.#handleKey( key )
 						}
 					}
 				} );
-                tl.push( el );
-            }
+				tl.push( el );
+			}
 
-            result.push( new HBox( { cls: 'line', content: tl } ) );
-        }
+			result.push( new HBox( { cls: 'line', content: tl } ) );
+		}
 
-        return result;
-    }
+		return result;
+	}
 }

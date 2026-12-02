@@ -29,26 +29,22 @@ import "./filedrop.module.scss"
 
 type LoadCallback = ( files: FileList ) => void;
 
-
 interface FileDialogProps extends ComponentProps {
 	accept: string;	// "image/png,image/jpeg"
 	multiple?: boolean;
-	callback: LoadCallback;
+	callback: LoadCallback;		// called with the files chosen
 }
 
 /**
- * @cssvar
- * ```
- * --filedrop-border
- * --filedrop-icon-color
- * --filedrop-border-drop-hover
- * --filedrop-icon-color-hover
- * ```
+ * A hidden file input: showDialog( ) opens the file dialog of the browser, the files chosen go
+ * to the callback.
  */
-
 export class FileDialog extends Component {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the hidden input of type file.
+	 */
 	constructor( props: FileDialogProps ) {
 		super( { 
 			tag: "input",
@@ -69,43 +65,56 @@ export class FileDialog extends Component {
 		} );
 	}
 
+	/**
+	 * Opens the file dialog of the browser.
+	 */
 	showDialog( ) {
 		(this.dom as HTMLInputElement).click( );
 	}
 }
 
-
-
-// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+// ### FileDrop ################################################################
 
 export interface EvDropChange extends CoreEvent {
 	files: FileList;
 }
 
 interface FileDropEvents extends ComponentEvents {
-	change: EvDropChange;
+	change: EvDropChange;		// files were chosen or dropped
 }
 
 interface FileDropProps extends ComponentProps {
-	label?: string | UnsafeHtml;
-	icon?: string;
-	multiple?: boolean;
+	label?: string | UnsafeHtml;	// none: the global text "filedrop" of the language
+	icon?: string;					// none: a cloud with an arrow
+	multiple?: boolean;				// the dialog lets choose several files; a drop always gives them all
 	accept: string;	// ex: 'image/*'
 	change: EventCallback<EvDropChange>;
 }
 
 /**
- * 
+ * A zone with an icon and a text: a click, the space key or a drop of files gives files, in a
+ * `change` event.
+ *
+ * @cssvar
+ * ```
+ * --filedrop-border
+ * --filedrop-icon-color
+ * --filedrop-border-drop-hover
+ * --filedrop-icon-color-hover
+ * ```
  */
-
 export class FileDrop extends VBox<FileDropProps,FileDropEvents> {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the zone, its hidden file input, and makes it a drop target.
+	 */
 	constructor( props: FileDropProps ) {
 		super( props );
 
 		this.mapPropEvents( props, "change" );
 
+		// the files chosen in the dialog are told as the dropped ones
 		let fileDialog = new FileDialog( {
 			accept: props.accept,
 			multiple: props.multiple,
@@ -120,10 +129,14 @@ export class FileDrop extends VBox<FileDropProps,FileDropEvents> {
 			new SimpleText( { text: props.label ?? _tr.global.filedrop } ),
 		])
 
+		// focusable: a click or the space key opens the dialog
 		this.setAttribute( "tabIndex", 0 );
 		this.addDOMEvent( "click", ( ) => fileDialog.showDialog() );
-		this.addDOMEvent( "keydown", ( e ) => { if( e.key==" " ) { fileDialog.showDialog() } } );
+		this.addDOMEvent( "keydown", ( e ) => { if( e.key==" " ) {
+			fileDialog.showDialog()
+		} } );
 
+		// marked while something is dragged over it; a drop with files is told, accept not checked
 		dragManager.registerDropTarget( this, async ( cmd, el, infos ) => {
 			if( cmd=="enter" ) {
 				this.addClass( "hit" );

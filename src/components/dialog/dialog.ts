@@ -26,22 +26,18 @@ import { Button } from '../button/button';
 import icons from "../assets/icons"
 import "./dialog.module.scss"
 
-
-//let modal_stack: Popup[] = [];
-
 export interface DialogProps extends PopupProps {
-	icon?: string;
+	icon?: string;					// the icon of the caption
 	title: string;
-	form?: Form;
-	buttons: BtnGroupItem[];
-	closable?: boolean | string;
-	modal?: boolean;
+	form?: Form;					// the form to show; default: a Form of props.content
+	buttons: BtnGroupItem[];		// the buttons at the bottom
+	closable?: boolean | string;	// a close box; a string: the close box and Escape fire btnclick with it instead of closing
+	modal?: boolean;				// default true
 	btnclick?: EventCallback<EvBtnClick>;
 }
 
-
 export interface EvBtnClick extends CoreEvent {
-	button: string;
+	button: string;		// the name of the button
 }
 
 interface DialogEvents extends PopupEvents {
@@ -58,13 +54,16 @@ interface DialogEvents extends PopupEvents {
  * --color-dialog-border
  * ```
  */
-
 export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents = DialogEvents> extends Popup<P, E> {
 	static classPrefix = "x4";
 
-	private form: Form;
-	private _title: Label;
+	#form: Form;		// holds the content, between the caption and the buttons
+	#title: Label;		// the title in the caption
 
+	/**
+	 * A caption (icon, title, close box), the form, then the buttons. Not shown until show( )
+	 * or showAsync( ).
+	 */
 	constructor(props: P) {
 		// content is the content of its form
 		super({ tag: "dialog", modal: true, ...props, content: undefined });
@@ -73,11 +72,12 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 
 		this.mapPropEvents(props, "btnclick");
 
+		// a button of the bar fires btnclick with its name
 		this.appendContent([
 			new HBox({
 				cls: "caption caption-element",
 				content: [
-					this._title = new Label({
+					this.#title = new Label({
 						id: "title",
 						icon: props.icon,
 						text: props.title
@@ -91,25 +91,28 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 								this.fire("btnclick", { button: props.closable } );
 							}
 							else {
-								//<no it's ok 99% ! this.fire("btnclick", { button: props.buttons[0] } );
+								// closed without btnclick
 								this.close( );
 							}
 						}
 					}) : null,
 				]
 			}),
-			this.form = props.form ? props.form : new Form({ content: props.content }),
+			this.#form = props.form ? props.form : new Form({ content: props.content }),
 			new BtnGroup({
 				id: "btnbar",
-				reverse: true,
 				items: props.buttons,
-				btnclick: (ev) => { this.fire("btnclick", ev) }
+				btnclick: (ev) => {
+					this.fire("btnclick", ev)
+				}
 			})
 		]);
 
 		this.setAria( "role", "dialog" );
 		this.setAria( "aria-describedby", props.title );
 
+		// Escape closes it, even without close box (closable a string: btnclick instead);
+		// Enter clicks the default button
 		this.addDOMEvent("keydown", (ev) => {
 
 			if (ev.key == 'Escape') {
@@ -121,7 +124,7 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 					this.fire("btnclick", { button: props.closable } );
 				}
 				else {
-					//<no it's ok 99% ! this.fire("btnclick", { button: props.buttons[0] } );
+					// closed without btnclick
 					this.close( );
 				}
 			}
@@ -132,6 +135,7 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 					return;
 				}
 
+				// without a default button, Enter is left to the field
 				const def = this.query<Button>('button.default');
 				if (def) {
 					ev.preventDefault();
@@ -145,26 +149,33 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 	}
 
 	/**
-	 * each time it opens: the focus on its first field
+	 * Opens it, centered, or closes it (false); each time it opens, the focus goes on its
+	 * first field.
 	 */
-
 	override show( show = true ): this {
 		super.show( show );
+		// later: once it is shown and laid out
 		if( show ) {
-			asap( ( ) => this.focusNext( true ) );
+			asap( ( ) => this.#focusNext( true ) );
 		}
 
 		return this;
 	}
 
-	private focusNext( next: boolean) : boolean {
+	/**
+	 * Moves the focus to the next (next false: previous) focusable element of the dialog,
+	 * looping at the ends; from outside, to the first one.
+	 * @returns false when no element took the focus
+	 */
+	#focusNext( next: boolean) : boolean {
 
 		const focusable = getFocusableElements( this.dom );
-		
+
 		if (!focusable.length) {
 			return false;
 		}
 		else {
+			// past an end: back to the other end
 			const first = focusable[0];
 			const last = focusable[focusable.length - 1];
 			const active = document.activeElement;
@@ -177,6 +188,7 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 				newf = first as HTMLElement;
 			}
 			else {
+				// the focus outside the dialog (-1): next is the first one
 				const idx = focusable.indexOf(active);
 				if (!next) {
 					newf = focusable[idx - 1] as HTMLElement;
@@ -196,51 +208,51 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 	}
 
 	/**
-	 * 
+	 * Replaces the form of the dialog by another one.
 	 */
-
 	override setContent(form: Form) {
-		this.dom.replaceChild(form.dom,this.form.dom);
-		this.form = form;
+		this.dom.replaceChild(form.dom,this.#form.dom);
+		this.#form = form;
 	}
 
 	/**
-	 * 
+	 * The form that holds the content.
 	 */
-
 	getForm() {
-		return this.form;
+		return this.#form;
 	}
 
 	/**
-	 * 
+	 * The values of the form (see Form.getValues).
 	 */
-
 	getValues() {
-		return this.form.getValues();
-	}
-
-	validate( ) {
-		return this.form.validate( );
+		return this.#form.getValues();
 	}
 
 	/**
-	 * 
+	 * Validates the form (see Form.validate).
 	 */
+	validate( ) {
+		return this.#form.validate( );
+	}
 
+	/**
+	 * The button of the bar with this name.
+	 */
 	getButton(name: string) {
 		const btns = this.getBtnBar( );
 		return btns.getButton(name);
 	}
 
 	/**
-	 * 
+	 * "tab-handler": Tab and Shift+Tab loop over the focusable elements of the dialog.
 	 */
-
 	override queryInterface<T extends IComponentInterface>( name: string ): T {
 		if( name=="tab-handler" ) {
 			const i: ITabHandler = {
-				focusNext: ( n: boolean ) => { return this.focusNext( n ); }
+				focusNext: ( n: boolean ) => {
+					return this.#focusNext( n );
+				}
 			};
 
 			return i as unknown as T;
@@ -250,44 +262,49 @@ export class Dialog<P extends DialogProps = DialogProps, E extends DialogEvents 
 	}
 
 	/**
-	 * 
+	 * Changes the title of the caption.
 	 */
-
 	setTitle( title: string ) {
-		this._title.setText( title );
+		this.#title.setText( title );
 		this.setAria( "aria-describedby", title );
 	}
 
 	/**
-	 * 
+	 * The bar of the buttons, at the bottom.
 	 */
-
 	getBtnBar( ) {
-		return this.query<BtnGroup>("#btnbar");		
+		return this.query<BtnGroup>("#btnbar");
 	}
 
 	/**
-	 * ! cannot stop close action
+	 * Opens the dialog and waits: resolves with the name of the button clicked, null when it is
+	 * closed without one. Every button closes it: a btnclick handler cannot keep it open.
+	 * The same dialog can be opened again by showAsync: each opening resolves with its own button.
 	 */
-
 	async showAsync( ) : Promise<string> {
-	
+
 		return new Promise( (resolve ) => {
 
-			this.on( "btnclick", ( ev ) => {
+			// the end of this opening: its two listeners taken off, a next showAsync has its own
+			const end = ( button: string ) => {
+				onButton.off( );
+				onClosed.off( );
+				resolve( button );
+			};
+
+			// a button: its name, then closed, once every btnclick handler has run
+			const onButton = this.on( "btnclick", ( ev ) => {
 				asap( ( ) => {
-					resolve( ev.button );
+					end( ev.button );
 					this.close( );
 				});
 			});
 
 			// closed without a button (Escape, the close box): nothing was chosen
-			this.on( "closed", ( ) => resolve( null ) );
+			const onClosed = this.on( "closed", ( ) => end( null ) );
 
 			this.show();
 		} );
 	}
 
 }
-
-

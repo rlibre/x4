@@ -16,6 +16,9 @@
 
 import { isString } from './core_tools';
 
+/**
+ * The CSS properties, in camelCase, whose number values take no unit (no "px" added).
+ */
 export const unitless: Record<string,1> = {
 	animationIterationCount: 1,
 	aspectRatio: 1,
@@ -67,6 +70,9 @@ export const unitless: Record<string,1> = {
 	strokeWidth: 1
 }
 
+/**
+ * The names of the role and aria attributes a component can set (Component.setAria).
+ */
 export type AriaAttributes = {
 	"role":                   1;
 	"aria-label":             1;
@@ -117,6 +123,9 @@ export type AriaAttributes = {
 	"aria-autocomplete":      1;
 }
 
+/**
+ * True when the numbers of this CSS property (camelCase) take no unit.
+ */
 export function isUnitLess( name: string ) {
 	return unitless[name] ? true : false;
 }
@@ -126,6 +135,9 @@ export function isUnitLess( name: string ) {
 let page_sheet: CSSStyleSheet = null;
 const page_rules = new Map<string, CSSRule>( );
 
+/**
+ * The style sheet of the page for the rules added while it runs; created on first use.
+ */
 function pageSheet( ): CSSStyleSheet {
 	if( !page_sheet ) {
 		// found by its id: a title would make it a "preferred" style sheet,
@@ -148,26 +160,28 @@ function pageSheet( ): CSSStyleSheet {
  * @deprecated the CSS variables do it: setStyleVariable( ) on a component,
  * var( --name ) in its stylesheet
  */
-
 export class Stylesheet {
 
-	readonly _sheet: CSSStyleSheet;
-	readonly _rules: Map<string, CSSRule>;
+	readonly _sheet: CSSStyleSheet;				// the sheet of the page, the same for every instance
+	readonly _rules: Map<string, CSSRule>;		// name -> rule, the same for every instance
 
+	/**
+	 * Works on the one sheet of the page, created on first use.
+	 */
 	constructor() {
 		this._sheet = pageSheet( );
 		this._rules = page_rules;
 	}
 
-    /**
-     * add a new rule to the style sheet
-     * @param {string} name - internal rule name 
-     * @param {string} definition - css definition of the rule 
-     * @example
-     * setRule('xbody', "body { background-color: #ff0000; }" );
-     * @deprecated a CSS variable: setStyleVariable( ) on a component, var( --name ) in its stylesheet
-     */
-
+	/**
+	 * Adds a rule to the style sheet, or replaces the rule of that name.
+	 * @param {string} name - internal rule name
+	 * @param definition - the css text of the rule, or an object { selector: { property: [ values ] } }:
+	 * 	one rule per selector, named name--1, name--2...
+	 * @example
+	 * setRule('xbody', "body { background-color: #ff0000; }" );
+	 * @deprecated a CSS variable: setStyleVariable( ) on a component, var( --name ) in its stylesheet
+	 */
 	public setRule(name: string, definition: any ) {
 
 		if( isString(definition) ) {
@@ -189,18 +203,22 @@ export class Stylesheet {
 				sheet.deleteRule( index+1 );
 			}
 
+			// kept to be found again by its name
 			this._rules.set( name, sheet.cssRules[index] );
 		}
 		else {
+			// each selector: one rule in css text, set under its own name
 			let idx = 1;
+
 			for( let r in definition ) {
 
 				let rule = r + " { ",
 					css = definition[r];
 
 				for (let i in css) {
-					
-					let values = css[i];	// this is an array !
+
+					let values = css[i];	// an array: one declaration per value
+
 					for (let j = 0; j < values.length; j++) {
 						rule += i + ": " + values[j] + "; "
 					}
@@ -208,8 +226,6 @@ export class Stylesheet {
 
 				rule += '}';
 
-				//console.log( rule );
-				
 				this.setRule( name+'--'+idx, rule );
 				idx++;
 			}
@@ -218,15 +234,16 @@ export class Stylesheet {
 
 	/**
 	 * Returns the computed value of a CSS custom property (CSS variable) from the document's root element.
-	 * @param name - variable name 
+	 * @param name - variable name, with or without its leading "--"
+	 * @returns the text of the value, "" when the variable is not defined
 	 * @example
 	 * ```
-	 * let color = Component.getCss( ).getVar( 'button-color' );
+	 * let color = Stylesheet.getVar( 'button-color' );
 	 * ```
 	 * @deprecated getStyleVariable( ) of a component, or getComputedStyle( document.documentElement ).getPropertyValue( "--name" )
 	 */
-
 	public static getVar( name: string ) : any {
+		// the computed style is live: read once, it follows the changes
 		if( !Stylesheet.doc_style ) {
 			Stylesheet.doc_style = getComputedStyle( document.documentElement );
 		}
@@ -235,44 +252,43 @@ export class Stylesheet {
 			name = '--'+name;
 		}
 
-    	return Stylesheet.doc_style.getPropertyValue( name ); // #999999
+		return Stylesheet.doc_style.getPropertyValue( name ); // a text, e.g. "#999999"
 	}
 
-	static guid: number = 1;
-	static doc_style: CSSStyleDeclaration;
+	static guid: number = 1;				// a counter; x4 does not read it
+	static doc_style: CSSStyleDeclaration;	// the computed style of the root element, read on first getVar
 }
 
 /**
- * 
+ * A style declaration (inline or computed) with readers for its values.
  */
-
 export class ComputedStyle {
-	m_style:CSSStyleDeclaration;
+	m_style:CSSStyleDeclaration;	// the declaration read; public, kept under this name
 
+	/**
+	 * Reads the given declaration.
+	 */
 	constructor( style: CSSStyleDeclaration ) {
 		this.m_style = style;
 	}
 
 	/**
-	 * return the raw value
+	 * The raw value of a property, as the declaration holds it.
 	 */
-
 	value( name: keyof CSSStyleDeclaration ) : any {
 		return this.m_style[name];
 	}
 
 	/**
-	 * return the interpreted value
+	 * The value of a property as an integer ("12.5px" gives 12); NaN when it is not a number.
 	 */
-	
 	parse( name: keyof CSSStyleDeclaration ) : number {
 		return parseInt( this.m_style[name] as any  );
 	}
 
 	/**
-	 * 
+	 * The declaration read.
 	 */
-
 	get style( ) {
 		return this.m_style;
 	}

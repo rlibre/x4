@@ -21,17 +21,17 @@ import { asap, getFocusableElements, ITabHandler } from './core_tools';
 import { Shortcuts, ShortcutCallback, ShortcutOptions } from './core_shortcuts';
 import { _setLocale, getCurrentLocale, getCurrentCurrency } from './core_i18n';
 
+// marks a global message that came from the socket: it is not sent back to it
 const socket_sent = Symbol( 'socket' );
 
-
 export interface EvMessage extends CoreEvent {
-	msg: string;
-	params: any;
+	msg: string;		// the name of the message
+	params: any;		// its data, whatever the sender gave
 }
 
 interface EvWindowResize extends CoreEvent {
-	width: number;
-	height: number;
+	width: number;		// the inner width of the window, in px
+	height: number;		// the inner height of the window, in px
 }
 
 export interface ApplicationEvents extends EventMap {
@@ -40,7 +40,7 @@ export interface ApplicationEvents extends EventMap {
 	resize: EvWindowResize;
 }
 
-// singleton
+// the one application, null until it is created (see Application.instance)
 let main_app: Application = null;
 
 // the class of a theme on <html>: x4theme-<name> (see Application.setTheme)
@@ -49,23 +49,19 @@ const THEME_PREFIX = "x4theme-";
 /**
  * Provides information about the user's device and browser capabilities.
  */
-
 class Process {
 
 	/**
-	 * can be use to see if we have some tactile input
-	 * @returns max touch point count
+	 * The number of touch points the device takes at once; 0: no touch input.
 	 */
-
 	getMaxTouchPoints( ) {
 		return navigator.maxTouchPoints;
 	}
 }
 
 /**
- * 
+ * The options of the application.
  */
-
 interface AppProps {
 	/** The CSS selector for the DOM element where the application's main view will be mounted (default: `'body'`). */
 	mountPoint?: string;
@@ -76,42 +72,40 @@ interface AppProps {
  * It manages the main view, environment variables, keyboard navigation,
  * and provides utilities for local storage and WebSocket communication.
  *
- * Assertions ensure only one instance of `Application` can exist.
+ * Only one instance is expected: a second one logs an assertion error (console.assert, no
+ * exception) and takes the place of the first as `Application.instance( )`.
  */
-
 export class Application<E extends ApplicationEvents = ApplicationEvents> extends CoreElement<E> {
 
-	private env = new Map<string,any>( );
-	private mainview: Component;
-	private props: AppProps;
-	private mounted = false;
+	#env = new Map<string,any>( );		// the environment variables, by name (setEnv, getEnv)
+	#mainview: Component;				// the main view, put in the element of the mount point
+	#props: AppProps;					// the options given to the constructor
+	#mounted = false;					// true: the main view is in the page
 
-	private _shortcuts = new Shortcuts( );
-	private _active: { owner: Component, shortcuts: Shortcuts };
-	
-	 /**
-     * Provides access to process-related information, such as touch capabilities.
-     */
+	#shortcuts = new Shortcuts( );		// the shortcuts of the whole application
+	#active: { owner: Component, shortcuts: Shortcuts };	// the last component with shortcuts that had the focus, and its shortcuts
 
+	/**
+	 * Provides access to process-related information, such as touch capabilities.
+	 */
 	static readonly process = new Process( );
 
 	/**
-     * Creates an instance of the Application.
-     * This class is a singleton; an assertion will fail if multiple instances are created.
-     * @param props - Configuration properties for the application.
-     */
-
+	 * Creates the application and keeps it as `Application.instance( )`; only one is expected.
+	 */
 	constructor( props: AppProps = {} ) {
 		super( );
 
+		// the one instance: a second one is only logged
 		console.assert( main_app==null, "Application must be a singleton." );
 		// eslint-disable-next-line @typescript-eslint/no-this-alias
 		main_app = this;
 
-		this.props = props;
+		this.#props = props;
 
+		// once the page is loaded, the main view goes in it if it is set and not there yet
 		const loaded = ( ) => {
-			this.mount( this.props.mountPoint )
+			this.#mount( this.#props.mountPoint )
 		}
 
 		if( document.readyState=='complete' ) {
@@ -121,6 +115,7 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 			window.addEventListener( "load", loaded, { once: true } );
 		}
 
+		// a resize of the window is told by a resize event of the application
 		const resize = ( ) => {
 			this.fire( "resize", {
 				width: window.innerWidth,
@@ -132,75 +127,65 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	}
 
 	/**
-	 * 
+	 * Puts the main view in the element of mountPoint (a CSS selector), once; nothing while
+	 * there is no main view or no such element.
 	 */
-
-	private mount( mountPoint = 'body' ) {
-		if( !this.mounted && this.mainview ) {
+	#mount( mountPoint = 'body' ) {
+		if( !this.#mounted && this.#mainview ) {
 			const ev = document.querySelector( mountPoint );
 			if( ev ) {
-				ev.appendChild( this.mainview.dom );
-				this.mounted = true;
+				ev.appendChild( this.#mainview.dom );
+				this.#mounted = true;
 			}
 		}
 	}
 
 	/**
-     * Sets the main view component for the application.
-     * This component will be mounted to the DOM, in `mountPoint`.
-     * Called once: each call sets up the keyboard (Tab, shortcuts) again.
-     * @param view - The component to set as the main view.
-     */
-	
+	 * Sets the main view and puts it in the element of `mountPoint` (now, or when the page is
+	 * loaded); sets up the keyboard (Tab, Enter, shortcuts).
+	 * To be called once: a second view is not put in the page, and the keyboard is set up again.
+	 */
 	setMainView( view: Component ) {
-		this.mainview = view;
-		this.mount( this.props.mountPoint );
-		this._setupKeyboard( );
+		this.#mainview = view;
+		this.#mount( this.#props.mountPoint );
+		this.#setupKeyboard( );
 	}
 
 	/**
-     * Returns the singleton instance of the Application.
-     * @returns The application instance.
-     */
-
+	 * Returns the application; null before it is created.
+	 */
 	static instance<P extends Application = Application>( ): P {
 		return main_app as P;
 	}
 
-	 /**
-     * Retrieves the main view component of the application.
-     * @returns The application's main view component.
-     */
-
+	/**
+	 * Returns the main view; undefined before setMainView.
+	 */
 	getMainView( ) {
-		return this.mainview;
+		return this.#mainview;
 	}
 
 	/**
-     * Sets an environment variable in the application's environment map.
-     * @param name - The name of the environment variable.
-     * @param value - The value to store for the environment variable.
-     */
-
+	 * Sets an environment variable in the application's environment map.
+	 */
 	setEnv<T = any>( name: string, value: T ) {
-		this.env.set( name, value );
+		this.#env.set( name, value );
 	}
 
 	/**
-     * Retrieves an environment variable from the application's environment map.
-     * @param name - The name of the environment variable.
-     * @param def_value - An optional default value to return if the variable is not found.
-     * @returns The value of the environment variable, or `def_value` if not found.
-     */
-	
+	 * Retrieves an environment variable from the application's environment map.
+	 * @param name - The name of the environment variable.
+	 * @param def_value - An optional default value to return if the variable is not found.
+	 * @returns The value of the environment variable, or `def_value` if it is not found or null.
+	 */
 	getEnv<T = any>( name: string, def_value?: T ) : T {
-		return this.env.get( name ) ?? def_value;
+		return this.#env.get( name ) ?? def_value;
 	}
 
 	/**
-     * 
-     */
-
+	 * Fires a `global` message on the application; once setupSocketMessaging is connected, it is
+	 * also sent on the socket.
+	 */
 	static fireGlobal( msg: string, params?: any ) {
 		Application.instance().fire( "global", { msg, params } );
 	}
@@ -219,10 +204,10 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	 * Application.setTheme( "pink" );		// html.x4theme-pink { --color-primary-a0: ...; } in the css of the application
 	 * Application.setTheme( "" );			// back to the light theme
 	 */
-
 	static setTheme( name: string ) {
 		const classes = document.documentElement.classList;
 
+		// the class of the theme before goes, then the one of the new theme comes
 		const current = Application.getTheme( );
 		if( current ) {
 			classes.remove( THEME_PREFIX + current );
@@ -237,9 +222,10 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	 * The name of the theme of the page, as setTheme got it: `""` for the light theme
 	 * of x4, `"dark"` for its dark theme, or the name of a theme of the application.
 	 */
-
 	static getTheme( ): string {
 		const classes = document.documentElement.classList;
+
+		// the first class x4theme-<name> on <html> gives it
 		for( let i = 0; i < classes.length; i++ ) {
 			if( classes[i].startsWith( THEME_PREFIX ) ) {
 				return classes[i].replace( THEME_PREFIX, "" );
@@ -259,34 +245,37 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	 * @example
 	 * Application.setLocale( "fr-CH", "CHF" );
 	 */
-
 	static setLocale( locale: string, currency?: string ) {
 		_setLocale( locale, currency );
 	}
 
-	/** The locale of the formats: the one forced by setLocale, else the one of the language. */
-
+	/**
+	 * The locale of the formats: the one forced by setLocale, else the one of the language.
+	 */
 	static getLocale( ): string {
 		return getCurrentLocale( );
 	}
 
-	/** The currency of the amounts: "EUR" unless setLocale gave another. */
-
+	/**
+	 * The currency of the amounts: "EUR" unless setLocale gave another.
+	 */
 	static getCurrency( ): string {
 		return getCurrentCurrency( );
 	}
 
 	/**
-	 *
+	 * Listens to the keys of the document: Tab and Enter move the focus (focusNext); a key is then
+	 * a shortcut of the last active view (focus on the body), else of the application.
 	 */
+	#setupKeyboard( ) {
 
-	private _setupKeyboard( ) {
-		
 		document.addEventListener( "keydown", (ev) => {
 			// Enter in a text of several lines is a new line, not the next field
 			const target = ev.target as HTMLElement;
 			const multiline = target.tagName==="TEXTAREA" || target.isContentEditable;
 
+			// Tab or Enter: forward, with Shift: back; the browser's move is kept unless focusNext
+			// handled it
 			if( ev.key=="Tab" || ( ev.key=="Enter" && !multiline ) ) {
 				if( this.focusNext( !ev.shiftKey ) ) {
 					ev.preventDefault( );
@@ -296,11 +285,12 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 			// The focus is nowhere: the shortcuts of the view the user worked in last.
 			// (when it is in a view, the view has seen the key before us)
 			// (a view hidden, in a tab not shown: its shortcuts sleep)
-			if( ev.target===document.body && this._active?.owner.isVisible( ) && this._active.shortcuts.handle( ev ) ) {
+			if( ev.target===document.body && this.#active?.owner.isVisible( ) && this.#active.shortcuts.handle( ev ) ) {
 				return;
 			}
 
-			this._shortcuts.handle( ev );
+			// else the shortcuts of the application, wherever the focus is
+			this.#shortcuts.handle( ev );
 		} );
 	}
 
@@ -312,30 +302,30 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	 * @param keys - "Mod+S", "F1"... or several of them. Mod is Ctrl, or Cmd on a Mac.
 	 * @see Component.addShortcut for the shortcuts of a view
 	 */
-
 	addShortcut( keys: string | string[], callback: ShortcutCallback, options?: ShortcutOptions ) {
-		this._shortcuts.add( keys, callback, options );
+		this.#shortcuts.add( keys, callback, options );
 	}
 
 	/**
-	 * @internal the last component with shortcuts that had the focus
+	 * @internal Keeps the last component with shortcuts that had the focus: its shortcuts work
+	 * while the focus is on the body and the component is visible.
 	 */
-
 	setActiveShortcuts( owner: Component, shortcuts: Shortcuts ) {
-		this._active = { owner, shortcuts };
+		this.#active = { owner, shortcuts };
 	}
 
 	/**
-     * Moves focus to the next or previous focusable element within the application.
-     * Handles Tab and Shift+Tab key presses.
-     * @param next - If `true`, focus moves to the next element; if `false`, to the previous.
-     * @returns `true` if focus was successfully moved, `false` otherwise.
-     */
-
+	 * Moves the focus to the next or previous element: a parent with a tab handler (a dialog...)
+	 * decides; else, in the outermost box, the focus goes round from the last element to the
+	 * first and back. Otherwise the browser moves it.
+	 * @param next - `true`: to the next element; `false`: to the previous one.
+	 * @returns `true` when the focus is handled here (the key must not go to the browser).
+	 */
 	focusNext( next: boolean ) {
 		let act = document.activeElement;
 		let topmost: HTMLElement;
 
+		// up from the focus: the first tab handler decides; the outermost box is kept
 		while( act!=document.body ) {
 			const comp = componentFromDOM(act);
 			if( comp ) {
@@ -353,15 +343,17 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 			act = act.parentElement;
 		}
 
+		// in the outermost box: nothing to focus, the key is dropped
 		if( topmost ) {
 			const focusable = getFocusableElements( topmost );
 			if( !focusable.length ) {
 				return true;
 			}
 			else {
+				// from one end to the other; between them the browser moves the focus
 				const first = focusable[0];
 				const last  = focusable[focusable.length - 1];
-				
+
 				let newf: HTMLElement;
 				if (!next && document.activeElement === first) {
 					newf = last as HTMLElement;
@@ -381,24 +373,25 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	}
 
 	/**
-     * Sets up WebSocket messaging for the application.
-     * All 'global' messages fired via the application will be sent over the WebSocket,
-     * and messages received from the WebSocket will be re-fired as 'global' messages.
-     * @param path - Optional WebSocket path. If not provided, it defaults to `ws://hostname:port/ws`.
-     * @param looseCallback - A callback function to be executed when the WebSocket connection is closed unexpectedly.
-     */
-
+	 * Connects the application to a WebSocket (protocol "messaging"): the `global` messages fired
+	 * on the application are sent on it while it is open, and the messages it receives are fired
+	 * as `global` messages (not sent back). No reconnection.
+	 * @param path - the address without its protocol ("host:port/path"); not given:
+	 *   the host and port of the page, path `/ws`. The protocol follows the page: wss on https,
+	 *   else ws.
+	 * @param looseCallback - called when the socket closes after it was open.
+	 */
 	setupSocketMessaging( path?: string, looseCallback?: ( ) => void ) {
-		
+
 		const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
-		const address = path ? protocol+path : `${protocol}${window.location.hostname}:${window.location.port}/ws`;	
+		const address = path ? protocol+path : `${protocol}${window.location.hostname}:${window.location.port}/ws`;
 
 		let opened = 0;
 		let msg_socket:WebSocket = null;
 
-		// we trap all 'global' messages send via application
-		// then we send them on websocket
-		
+		// every global message of the application goes on the socket, except the ones that came
+		// from it; the ones fired before it is open are lost
+
 		this.on( 'global', ( e: EvMessage ) => {
 			if( Object.prototype.hasOwnProperty.call( e, socket_sent) ) {
 				return;
@@ -420,7 +413,8 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 			opened = 1;
 		}
 
-		// receive a message
+		// a message received is fired as a global message, marked so it is not sent back;
+		// the message "ping" is ignored
 		msg_socket.onmessage = ( e ) => {
 			if( e.data!='ping' ) {
 				const message = JSON.parse(e.data);
@@ -429,7 +423,7 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 			}
 		}
 
-		// loose socket
+		// socket lost: told only when it had been open
 		msg_socket.onclose = ( ev ) => {
 			console.log( 'websocket closed:', ev );
 			msg_socket = null;
@@ -439,28 +433,22 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 				opened = 0;
 			}
 		}
-
-		//msg_socket.onerror = (ev )=> {
-		//	console.log( 'websocket error:', ev );
-		//}
 	}
 
 	/**
-     * Retrieves a value from the browser's local storage.
-     * @param name - The key of the value to retrieve.
-     * @returns The stored value as a string, or `null` if not found.
-     */
-
+	 * Retrieves a value from the browser's local storage.
+	 * @param name - The key of the value to retrieve.
+	 * @returns The stored value as a string, or `null` if not found.
+	 */
 	getStorage( name: string ) : string {
 		return localStorage.getItem( name );
 	}
 
 	/**
-     * Retrieves and parses a JSON value from the browser's local storage.
-     * @param name - The key of the JSON value to retrieve.
-     * @returns The parsed JSON object, or `undefined` if not found or parsing fails.
-     */
-
+	 * Retrieves and parses a JSON value from the browser's local storage.
+	 * @param name - The key of the JSON value to retrieve.
+	 * @returns The parsed JSON value; `null` if not found, `undefined` if parsing fails.
+	 */
 	getStorageJSON( name: string ) : any {
 		try {
 			return JSON.parse( localStorage.getItem( name ) );
@@ -471,22 +459,20 @@ export class Application<E extends ApplicationEvents = ApplicationEvents> extend
 	}
 
 	/**
-     * Stores a string or number value in the browser's local storage.
-     * The value will be converted to a string before storage.
-     * @param name - The key under which to store the value.
-     * @param value - The value to store.
-     */
-
+	 * Stores a string or number value in the browser's local storage.
+	 * The value will be converted to a string before storage.
+	 * @param name - The key under which to store the value.
+	 * @param value - The value to store.
+	 */
 	setStorage( name: string, value: string | number ) {
 		localStorage.setItem( name, value+'' );
 	}
 
 	/**
-     * Stores an object as a JSON string in the browser's local storage.
-     * @param name - The key under which to store the JSON value.
-     * @param value - The object to serialize and store.
-     */
-	
+	 * Stores an object as a JSON string in the browser's local storage.
+	 * @param name - The key under which to store the JSON value.
+	 * @param value - The object to serialize and store.
+	 */
 	setStorageJSON( name: string, value: any ) {
 		localStorage.setItem( name, JSON.stringify( value ) );
 	}

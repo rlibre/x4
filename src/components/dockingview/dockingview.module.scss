@@ -48,11 +48,13 @@
 
 	// Between the bands of the left and of the right, one above the other:
 	// the band of the top, the room of the contents, the band of the bottom.
+	// Its 80px (MIN_AREA of dockingview.ts): when the box gets narrower, the
+	// bands of the sides shrink before it goes under.
 	.dock-middle {
 		display: flex;
 		flex-direction: column;
 		flex: 1 1 0;
-		min-width: 0;
+		min-width: 80px;
 		min-height: 0;
 		overflow: hidden;
 	}
@@ -79,12 +81,13 @@
 		}
 	}
 
-	// the room of the contents: what the bands leave
+	// the room of the contents: what the bands leave; its 80px of height (MIN_AREA):
+	// the bands of the top and of the bottom shrink before it goes under
 	.dock-area {
 		display: flex;
 		flex: 1 1 0;
 		min-width: 0;
-		min-height: 0;
+		min-height: 80px;
 		overflow: hidden;
 
 		> .dock-split,

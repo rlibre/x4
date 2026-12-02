@@ -25,7 +25,6 @@ import { Button } from '../button/button';
 import { Popup } from '../popup/popup';
 import { ColorPicker, EvColorChange } from '../colorpicker/colorpicker';
 
-
 import "./colorinput.module.scss"
 import icon from "./crosshairs-simple-sharp-light.svg"
 
@@ -34,17 +33,19 @@ import icon from "./crosshairs-simple-sharp-light.svg"
 type Swatches = ( Color | string )[];
 
 /**
- *
+ * Props of a ColorInput.
  */
-
 export interface ColorInputProps extends BoxProps {
 	/** The color at start. null: no color is shown. */
 	color: Color | string;
 
-	/** Name of the field: with it, a Form reads and writes the color (as "#rrggbb"). */
+	/** Name of the field: with it, a Form reads and writes the color (as "#rrggbb", "#rrggbbaa" when not opaque). */
 	name?: string;
 
-	/** How the field writes the color. "rgb" by default: rgb(r,g,b). "hex": #rrggbb. */
+	/**
+	 * How the field writes the color. "rgb" by default: rgb(r,g,b). "hex": #rrggbb.
+	 * A color that is not opaque gets its alpha (rgba, #rrggbbaa); a typed text keeps its own form.
+	 */
 	format?: "rgb" | "hex";
 
 	/** A click on the swatch opens a color picker. */
@@ -83,62 +84,67 @@ interface ColorInputEvents extends ComponentEvents {
  * --colorinput-none
  * ```
  */
-
 export class ColorInput extends HBox<ColorInputProps,ColorInputEvents> {
 	static classPrefix = "x4";
 
 	static "$cls-ns" = "x4";
 
-	private _color: Color;				// null: no color
-	private _swatch: Component;
-	private _edit: Input;
-	private _swatches: Swatches | ( ( ) => Swatches );
-	private _popup: Popup;				// the color picker, once it was opened
-	private _closedAt = -1;				// when it closed for the last time (performance.now)
+	#color: Color;				// null: no color
+	#swatch: Component;			// the square that shows the color
+	#edit: Input;				// the color as text
+	#swatches: Swatches | ( ( ) => Swatches );	// the colors offered in the picker
+	#popup: Popup;				// the popup of the last picker opened
+	#closedAt = -1;				// when it closed for the last time (performance.now), -1: never
 
+	/**
+	 * A swatch, a text field and, when the browser has one, an eye dropper button.
+	 */
 	constructor( props: ColorInputProps ) {
 		super( props );
 
 		this.mapPropEvents( props, "change" );
-		this._swatches = props.swatches;
+		this.#swatches = props.swatches;
 
+		// the name lets a Form find the field
 		if( props.name ) {
 			this.setAttribute( "name", props.name );
 		}
 
+		// the eye dropper picks a color anywhere on the screen
 		this.setContent( [
-			this._swatch = new Component( { cls: "swatch" } ),
-			this._edit = new Input( { type: "text", value: "", spellcheck: false, placeholder: props.placeholder } ),
+			this.#swatch = new Component( { cls: "swatch" } ),
+			this.#edit = new Input( { type: "text", value: "", spellcheck: false, placeholder: props.placeholder } ),
 
 			isFeatureAvailable("eyedropper") ? new Button( { icon: icon, click: ( ) => {
 				const eyeDropper = new (window as any).EyeDropper();
 				eyeDropper.open( ).then( ( result: any ) => {
-					this._changed( new Color( result.sRGBHex ) );
+					this.#changed( new Color( result.sRGBHex ) );
 				}).catch( (_: any ) => {
-					/* silence */
+					// cancelled by the user: the color is kept
 				});
 			} } ) : null
 		])
 
 		// while it is typed, the text is left alone: the color follows it
-		this._edit.addDOMEvent( "input", ( ) => {
-			const txt = this._edit.getValue( );
+		// (a text that cannot be read keeps the last color, without event)
+		this.#edit.addDOMEvent( "input", ( ) => {
+			const txt = this.#edit.getValue( );
 
 			if( this.props.nullable && txt.trim( )=="" ) {
-				this._changed( null, false );
+				this.#changed( null, false );
 				return;
 			}
 
 			const clr = new Color( txt );
 			if( !clr.isInvalid() ) {
-				this._changed( clr, false );
+				this.#changed( clr, false );
 			}
 		});
 
 		// the field is left: the text is written from the color, in the form that was typed
 		// (a text that could not be read shows the color that was kept)
-		this._edit.addDOMEvent( "change", ( ) => {
-			this._show( this._color );
+		this.#edit.addDOMEvent( "change", ( ) => {
+			this.#show( this.#color );
 		});
 
 		if( props.picker ) {
@@ -148,19 +154,25 @@ export class ColorInput extends HBox<ColorInputProps,ColorInputEvents> {
 			// it closed since this very press began.
 			let wasOpen = false;
 
-			this._swatch.addClass( "picker" );
-			this._swatch.addDOMEvent( "pointerdown", ev => { wasOpen = this._closedAt >= ev.timeStamp; } );
-			this._swatch.addDOMEvent( "click", ( ) => {
+			this.#swatch.addClass( "picker" );
+			this.#swatch.addDOMEvent( "pointerdown", ev => {
+				wasOpen = this.#closedAt >= ev.timeStamp;
+			} );
+			this.#swatch.addDOMEvent( "click", ( ) => {
 				if( !wasOpen ) {
-					this._openPicker( );
+					this.#openPicker( );
 				}
 			} );
 		}
 
-		this._show( this._parse( props.color ) );
+		// the color at start, no event
+		this.#show( this.#parse( props.color ) );
 	}
 
-	private _parse( color: Color | string ): Color {
+	/**
+	 * The color given as a Color or a text; null when it is empty (null, undefined or "").
+	 */
+	#parse( color: Color | string ): Color {
 		if( color instanceof Color ) {
 			return color;
 		}
@@ -174,9 +186,13 @@ export class ColorInput extends HBox<ColorInputProps,ColorInputEvents> {
 		return new Color( color );
 	}
 
-	private _format( color: Color ): string {
+	/**
+	 * The color as the text of the field: in the form already typed ("#..." or "rgb..."),
+	 * else in props.format.
+	 */
+	#format( color: Color ): string {
 		// the form of the text in the field: "#..." or "rgb...", else props.format
-		const text = this._edit.getValue( ).trim( ).toLowerCase( );
+		const text = this.#edit.getValue( ).trim( ).toLowerCase( );
 
 		let hex = this.props.format=="hex";
 		if( text.startsWith( "#" ) ) {
@@ -191,110 +207,117 @@ export class ColorInput extends HBox<ColorInputProps,ColorInputEvents> {
 	}
 
 	/**
-	 * show a color: swatch and text
-	 * @param text false while the user empties the field: the text is left alone
+	 * Keeps the color and shows it in the swatch and the text; null: no color. No event.
+	 * @param text false while the user types: the text is left alone
 	 */
-
-	private _show( color: Color, text = true ) {
+	#show( color: Color, text = true ) {
 		// no alpha: every color shown is opaque, typed, picked or given
 		if( color && this.props.alpha===false ) {
 			color.setAlpha( 1 );
 		}
 
-		this._color = color;
+		this.#color = color;
 
-		this._swatch.setClass( "none", !color );
 		// the stylesheet draws it over checkers
-		this._swatch.setStyleVariable( "--swatch-color", color ? color.toRgbString( true ) : "" );
+		this.#swatch.setClass( "none", !color );
+		this.#swatch.setStyleVariable( "--swatch-color", color ? color.toRgbString( true ) : "" );
 
+		// the text in the form of the field
 		if( text ) {
-			this._edit.setValue( color ? this._format( color ) : "" );
+			this.#edit.setValue( color ? this.#format( color ) : "" );
 		}
 	}
 
 	/**
-	 * the user changed the color
+	 * The user changed the color: shows it and fires `change`.
+	 * @param text false while the user types: the text is left alone
 	 */
-
-	private _changed( color: Color, text = true ) {
-		this._show( color, text );
+	#changed( color: Color, text = true ) {
+		this.#show( color, text );
 		this.fire( "change", { color, value: color ? color.toHexString( ) : null } );
 	}
 
 	/**
 	 * The color picker, with the swatches, under the field. It closes on
-	 * a click outside of it.
+	 * a click outside of it, or when "no color" is picked.
 	 */
-
-	private _openPicker( ) {
-		const swatches = isFunction( this._swatches ) ? this._swatches( ) : this._swatches;
+	#openPicker( ) {
+		// a function gives the swatches of this time
+		const swatches = isFunction( this.#swatches ) ? this.#swatches( ) : this.#swatches;
 
 		// the picker works on its own color: it changes it in place
 		const picker = new ColorPicker( {
-			color: this._color ? new Color( this._color.toHexString( ) ) : new Color( 255, 255, 255 ),
+			color: this.#color ? this.#color.clone( ) : new Color( 255, 255, 255 ),
 			swatches,
 			nullable: this.props.nullable,
 			alpha: this.props.alpha,
 		} );
 
-		const popup = this._popup = new Popup( { cls: "x4colorinput-popup", autoClose: true, content: picker } );
-		popup.on( "closed", ( ) => { this._closedAt = performance.now( ); } );
+		// its closing time tells the swatch's next click that it was open
+		const popup = this.#popup = new Popup( { cls: "x4colorinput-popup", autoClose: true, content: picker } );
+		popup.on( "closed", ( ) => {
+			this.#closedAt = performance.now( );
+		} );
 
 		// after the construction: the picker fires a first change when it is built
+		// "no color" closes the popup
 		picker.on( "change", ev => {
-			this._changed( ev.color ? new Color( ev.value ) : null );
+			this.#changed( ev.color ? new Color( ev.value ) : null );
 
 			if( !ev.color ) {
 				popup.close( );
 			}
 		} );
 
+		// under the field, 6px below
 		popup.displayNear( this.getBoundingRect( ), "top left", "bottom left", { x: 0, y: 6 } );
 	}
 
 	/**
 	 * The current color, null when there is none.
 	 */
-
 	getColor( ): Color {
-		return this._color;
+		return this.#color;
 	}
 
 	/**
 	 * The current color as "#rrggbb" ("#rrggbbaa" when it is not opaque),
 	 * null when there is none.
 	 */
-
 	getValue( ): string {
-		return this._color ? this._color.toHexString( ) : null;
+		return this.#color ? this.#color.toHexString( ) : null;
 	}
 
 	/**
 	 * Shows another color, or none (null). Does not fire `change`.
 	 */
-
 	setColor( color: Color | string ) {
-		this._show( this._parse( color ) );
+		this.#show( this.#parse( color ) );
 	}
 
 	/**
 	 * Changes the colors offered in the picker (see props.swatches).
 	 */
-
 	setSwatches( swatches: Swatches | ( ( ) => Swatches ) ) {
-		this._swatches = swatches;
+		this.#swatches = swatches;
 	}
 
 	/**
-	 *
+	 * "form-element": a Form reads the value as getValue gives it and writes it with setColor;
+	 * always valid.
 	 */
-
 	override queryInterface<T extends IComponentInterface>( name: string ): T {
 		if( name=="form-element" ) {
 			const i: IFormElement = {
-				getRawValue: ( ): any => { return this.getValue( ); },
-				setRawValue: ( v: any ) => { this.setColor( v ); },
-				isValid: ( ) => { return true; }
+				getRawValue: ( ): any => {
+					return this.getValue( );
+				},
+				setRawValue: ( v: any ) => {
+					this.setColor( v );
+				},
+				isValid: ( ) => {
+					return true;
+				}
 			};
 
 			return i as unknown as T;

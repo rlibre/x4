@@ -1,3 +1,12 @@
+// The rules of this stylesheet: the gallery shows the components of x4 as an application gets
+// them, so its own rules never reach them.
+// - no global rule on a common name (.header, .main, .content, pre...): a rule of the page is
+//   under its root by child selectors (.gallery > .header), or on a name of the gallery only
+//   (.democard, pre.code);
+// - nothing on the classes of the components of x4 (.x4icon, .x4settingsview...): what the
+//   gallery changes in them goes through their css variables;
+// - a demo that needs a setting writes it in its own scss (demos/*.scss), on its own classes.
+
 // :: the page :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 :root {
@@ -5,34 +14,14 @@
 	--font-size: 12px;
 	--code-background: var( --background-ternary );
 
-	// the sections of a SettingsView on the background of the page (x4js 2.3.26 does it: this
-	// line can go then)
-	--settingsview-section-background: var( --background-primary );
-
 	// the titles of the sections (navigation, categories, settings): the accent
 	--gallery-title-color: var( --accent-background );
+	--settingsview-section-title-color: var( --gallery-title-color );
 }
 
 // dark: the accent is dark, a title in it is lightened to be read on the background
 html.x4theme-dark {
 	--gallery-title-color: hsl( from var( --accent-background ) h s calc( l + 30 ) );
-}
-
-// a SettingsView: its sections without frame, their title in the accent colour without band
-// (x4js 2.3.26 does it: this rule can go then)
-.gallery .x4settingsview .section {
-	border: none;
-
-	> .title {
-		background: transparent;
-		--label-color: var( --gallery-title-color );
-	}
-}
-
-// the icons of src/icons.ts have no fill of their own: the color of the text,
-// where a component does not set one
-.x4icon {
-	fill: currentColor;
 }
 
 // the rem of the gallery: --font-size of x4, which body has
@@ -62,7 +51,7 @@ html.js #static {
 	height: 100vh;
 }
 
-.header {
+.gallery > .header {
 	flex-shrink: 0;
 	height: 56px;
 	padding: 0 16px;
@@ -111,12 +100,12 @@ html.js #static {
 	}
 }
 
-.main {
+.gallery > .main {
 	min-height: 0;
 	align-items: stretch;
 }
 
-.nav {
+.gallery > .main > .nav {
 	flex-shrink: 0;
 	width: 280px;
 	padding: 8px 0 48px;		// scrolled to its end, the last section is not against the bottom
@@ -152,7 +141,7 @@ html.js #static {
 }
 
 // a <div>: it lays its page out as a VBox would
-.content {
+.gallery > .main > .content {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
@@ -269,7 +258,8 @@ html.x4theme-dark .homepage .logo.light {
 	display: none;
 }
 
-pre {
+// the code shown by the gallery (its pre have the class code), not a pre of a demo
+pre.code {
 	margin: 0;
 	padding: 12px 16px;
 	overflow-x: auto;
@@ -291,7 +281,7 @@ pre {
 	.class { color: #4078f2; }
 }
 
-html.x4theme-dark pre {
+html.x4theme-dark pre.code {
 	.keyword { color: #c678dd; }
 	.string { color: #98c379; }
 	.number { color: #d19a66; }

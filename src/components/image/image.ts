@@ -21,26 +21,23 @@ import { dragManager } from '../../core/core_dragdrop';
 import { EvDropChange, FileDialog } from '../filedrop/filedrop';
 import { Menu } from '../menu/menu';
 
-
-
 import "./image.module.scss"
 import { _tr } from '../../core/core_i18n';
 
-
 interface ImageEvents extends ComponentEvents {
-	change: EvDropChange;
-	clear: CoreEvent;
+	change: EvDropChange;		// a file was chosen or dropped; the image is not changed by itself
+	clear: CoreEvent;			// the user asked to remove the image (context menu); it is not removed by itself
 }
 
 export interface ImageProps extends ComponentProps {
 	src: string;
-	fit?: "contain" | "cover" | "fill" | "scale-down";
-	position?: string;
-	lazy?: boolean;
+	fit?: "contain" | "cover" | "fill" | "scale-down";	// the css object-fit of the image
+	position?: string;			// the css object-position of the image
+	lazy?: boolean;				// true: the image is loaded when it nears the view (loading="lazy")
 	alt?: string;
-	draggable?: boolean;
+	draggable?: boolean;		// false by default
 
-	candrop?: boolean;
+	candrop?: boolean;			// true: a click opens a file dialog, a dropped image or the context menu fire events
 	accept?: string;	// ex: 'image/*'
 
 	change?: EventCallback<EvDropChange>;
@@ -48,25 +45,31 @@ export interface ImageProps extends ComponentProps {
 }
 
 /**
- * 
+ * An image, in an <img> that fills the component. With candrop, the user can choose or
+ * drop a file: `change` tells it, the application shows it.
+ *
  * @cssvar
  * ```
  * --image-border-drop-hover
  * ```
  */
-
 export class Image<P extends ImageProps = ImageProps, E extends ImageEvents = ImageEvents> extends Component<P,E> {
 	static classPrefix = "x4";
 
-	private _img: Component;
+	#img: Component;		// the <img> element
 
+	/**
+	 * Builds the image; with props.candrop, also the file dialog, the drop and the context menu.
+	 */
 	constructor( props: P ) {
 		super( props );
 
-		this._img = new Component( {
+		// the <img>, filling the component; lazy: loaded when it nears the view
+		const loading = props.lazy ? "lazy" : undefined;
+		this.#img = new Component( {
 			tag: "img",
 			attrs: {
-				loading: props.lazy,
+				loading,
 				alt: props.alt,
 				draggable: props.draggable ?? false,
 			},
@@ -78,12 +81,13 @@ export class Image<P extends ImageProps = ImageProps, E extends ImageEvents = Im
 			}
 		})
 		
-		this.setContent( this._img );
+		this.setContent( this.#img );
 		this.setImage( props.src );
 
 		if( props.candrop ) {
 			this.mapPropEvents( props, "change", "clear" );
 
+			// a click opens the file dialog; the file chosen is told by change
 			let fileDialog = new FileDialog( {
 				accept: props.accept,
 				multiple: false,
@@ -96,18 +100,19 @@ export class Image<P extends ImageProps = ImageProps, E extends ImageEvents = Im
 
 			this.addDOMEvent( "click", ( ) => fileDialog.showDialog() );
 
+			// a drag is taken only when its first item is an image (accept is not read here)
 			const filterInput = ( _: Component, data: DataTransfer ) => {
-				// check that input is of type image
 				if( data.items?.length ) {
 					const type = data.items[0].type;
 					if( /image\/.*/.test(type) ) {
 						return true;
 					}
-				}	
+				}
 
 				return false;
 			}
 
+			// marked while a drag is over it; the files dropped are told by change
 			dragManager.registerDropTarget( this, async ( cmd, el, infos ) => {
 				if( cmd=="enter" ) {
 					this.addClass( "hit" );
@@ -123,6 +128,7 @@ export class Image<P extends ImageProps = ImageProps, E extends ImageEvents = Im
 				}
 			}, filterInput );
 
+			// the context menu has one item, "cut", that fires clear
 			this.addDOMEvent( "contextmenu", ( ev ) => {
 				const menu = new Menu( {
 					items: [
@@ -140,12 +146,11 @@ export class Image<P extends ImageProps = ImageProps, E extends ImageEvents = Im
 	}
 
 	/**
-	 * 
+	 * Shows the image of that url; an empty src clears it.
 	 */
-	
 	setImage( src: string ) {
 		if( src ) {
-			this._img.setAttribute( "src", src );
+			this.#img.setAttribute( "src", src );
 		}
 		else {
 			this.clear( );
@@ -153,20 +158,16 @@ export class Image<P extends ImageProps = ImageProps, E extends ImageEvents = Im
 	}
 
 	/**
-	 * 
+	 * Shows an image given as base64 data, of that mime type ("image/png"...).
 	 */
-	
 	setBase64( mime: string, base64: string ) {
 		this.setImage( "data:"+mime+";base64,"+base64 );
 	}
 
 	/**
-	 * 
+	 * Shows nothing: the <img> gets a transparent 1x1 gif. Does not fire `clear`.
 	 */
-
 	clear( ) {
-		this._img.setAttribute( "src", 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' );
+		this.#img.setAttribute( "src", 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' );
 	}
 }
-
-

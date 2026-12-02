@@ -14,7 +14,6 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-
 :root {
 	// from the theme: a dark theme (its scale --color-primary-* reversed) gives a dark grid
 	--gridview-background: var( --background-primary );
@@ -36,7 +35,6 @@
 	--grid-perc-background-hover: var( --background-primary );
 	--grid-perc-color-hover: var( --accent-background );
 
-
 	--gridview-cell-color: var( --text-primary );
 	--gridview-cell-color-sel: var( --accent-color );
 	--gridview-cell-vline: var( --border );
@@ -52,8 +50,6 @@
 
 	--gridview-fix-border: var( --accent-background );
 }
-
-
 
 .x4gridview {
 
@@ -78,6 +74,7 @@
 	&[disabled] {
 		opacity: var( --box-disabled-opacity );
 	}
+
 	color: var( --gridview-cell-color );
 		
 	.cell {
@@ -97,7 +94,6 @@
 			margin: 0 auto;
 		}
 	}
-
 
 	.x4viewport {
 		position: absolute;
@@ -216,7 +212,6 @@
 		background-color: var( --gridview-header-cell-background );
 		touch-action: none;
 
-		
 		left: calc( var( --fixed-width ) + var( --left ) );
 		&.fixed {
 			left: 0;

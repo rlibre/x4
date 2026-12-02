@@ -21,7 +21,6 @@ import { CoreElement } from './core_element';
  * All custom events should implement this interface to ensure consistent behavior
  * regarding event propagation and default action prevention.
  */
-
 export interface CoreEvent {
 	readonly type?: string;			// type of the event 'click', 'change', ...
 	readonly source?: CoreElement;	// object that fires the event
@@ -35,6 +34,7 @@ export interface CoreEvent {
 	 * Subsequent listeners for the same event on the same EventSource will not be called.
 	 */
 	stopPropagation?(): void;		// stop the propagation
+
 	/**
 	 * Prevents the default action associated with the event.
 	 * If a default handler exists, it will not be executed.
@@ -42,21 +42,24 @@ export interface CoreEvent {
 	preventDefault?(): void;		// prevent the default handler
 }
 
-// default stopPropagation implementation for Events
+/**
+ * Default stopPropagation of a fired event: marks it as stopped.
+ */
 const stopPropagation = function ( this: CoreEvent ) {
 	this.propagationStopped = true;
 }
 
-// default preventDefault implementation for Events
+/**
+ * Default preventDefault of a fired event: marks its default as prevented.
+ */
 const preventDefault = function ( this: CoreEvent ) {
 	this.defaultPrevented = true;
 }
 
-
 /**
  * A generic interface for mapping event names to their corresponding event payload types.
- * This is used by `EventSource` and `CoreElement` to provide compile-time type safety
- * for event listeners and fired events.
+ * An event source typed with such a map gets compile-time type safety
+ * for its event listeners and fired events.
  *
  * @example
  * ```typescript
@@ -66,7 +69,6 @@ const preventDefault = function ( this: CoreEvent ) {
  * }
  * ```
  */
-
 export interface EventMap {
 }
 
@@ -74,7 +76,6 @@ export interface EventMap {
  * Defines the signature for an event callback function.
  * @template T - The specific type of `CoreEvent` that the callback handles.
  */
-
 export type EventCallback<T extends CoreEvent = CoreEvent> = (event: T) => any;
 
 /**
@@ -84,11 +85,10 @@ export type EventCallback<T extends CoreEvent = CoreEvent> = (event: T) => any;
  *
  * @template E - An `EventMap`-shaped type that defines the events supported by this source.
  */
-
 export class EventSource<E extends EventMap = EventMap > {
 
-	private _source: unknown;
-	private _registry: Map<string,EventCallback[]>;
+	#source: unknown;							// reported as the source of the events it fires
+	#registry: Map<string,EventCallback[]>;		// listeners by event name, in call order; created at the first add
 
 	/**
 	 * Creates an instance of EventSource.
@@ -96,7 +96,7 @@ export class EventSource<E extends EventMap = EventMap > {
 	 *                 If `null` or `undefined`, the `EventSource` instance itself will be the source.
 	 */
 	constructor(source: unknown = null) {
-		this._source = source ?? this;
+		this.#source = source ?? this;
 	}
 
 	/**
@@ -104,21 +104,25 @@ export class EventSource<E extends EventMap = EventMap > {
 	 * @param name - The name of the event to listen for (must be a key in `E`).
 	 * @param callback - The function to be called when the event is fired.
 	 * @param capturing - If `true`, the listener will be added to the beginning of the listener list (capturing phase).
+	 * A callback already registered for this name is not added twice.
+	 * @returns a function that removes this listener.
 	 */
 	addListener<K extends keyof E>( name: K, callback: ( ev: E[K] ) => void, capturing = false ) {
-		
-		if (!this._registry) {
-			this._registry = new Map();
+
+		// the list of this event, created on its first listener
+		if (!this.#registry) {
+			this.#registry = new Map();
 		}
 
-		let listeners = this._registry.get(name as string);
+		let listeners = this.#registry.get(name as string);
 		if (!listeners) {
 			listeners = [];
-			this._registry.set(name as string, listeners);
+			this.#registry.set(name as string, listeners);
 		}
 
 		const cb = callback as EventCallback;
 
+		// added once: first when capturing, last otherwise
 		if (listeners.indexOf(cb) == -1) {
 			if (capturing) {
 				listeners.unshift(cb);
@@ -128,6 +132,7 @@ export class EventSource<E extends EventMap = EventMap > {
 			}
 		}
 
+		// gives back its remover
 		return ( ) => {
 			this.removeListener( name, callback );
 		}
@@ -138,18 +143,19 @@ export class EventSource<E extends EventMap = EventMap > {
 	 * @param name - The name of the event from which to remove the listener.
 	 * @param callback - The specific callback function to remove. It must be the same function instance that was originally registered.
 	 */
-
 	removeListener<K extends keyof E>(name: K, callback: (ev: E[K]) => any) {
-		
-		if (!this._registry ) {
+
+		// nothing registered for this name: nothing to do
+		if (!this.#registry ) {
 			return;
 		}
 
-		let listeners = this._registry.get(name as string);
+		let listeners = this.#registry.get(name as string);
 		if (!listeners) {
 			return;
 		}
 
+		// a callback not registered is ignored
 		const cb = callback as EventCallback;
 		const idx = listeners.indexOf(cb);
 		if (idx !== -1) {
@@ -158,34 +164,35 @@ export class EventSource<E extends EventMap = EventMap > {
 	}
 
 	/**
-	 * Dispatches an event with a given name and payload to all registered listeners.
+	 * Dispatches an event with a given name and payload to the registered listeners, in order,
+	 * until one stops the propagation.
 	 * A listener that throws: its error goes to console.error, the next listeners are
 	 * called, and fire returns normally.
 	 * @param name - The name of the event to fire (must be a key in `E`).
-	 * @param evx - The event payload (event object) to pass to the listeners.
+	 * @param evx - The event payload (event object) to pass to the listeners. It is changed in
+	 * place: its missing source, type, preventDefault and stopPropagation are filled.
 	 */
 	fire<K extends keyof E>(name: K, evx: E[K]) {
-		
-		let listeners = this._registry?.get(name as string);
-		//const defaultHandler = this.m_defaultHandlers?.get(eventName);
+
+		let listeners = this.#registry?.get(name as string);
 
 		if (listeners && listeners.length) {
+			// the payload gets what is missing: source, type and the two default methods
 			let ev = evx as CoreEvent;
 			if (!ev) {
 				ev = {};
 			}
 
 			if (!ev.source) {
-				// readonly
-				(ev as any).source = this._source;
+				// readonly in the type: written through any
+				(ev as any).source = this.#source;
 			}
 
 			if (!ev.type) {
-				// readonly
+				// readonly in the type: written through any
 				(ev as any).type = name;
 			}
 
-			
 			if (!ev.preventDefault) {
 				ev.preventDefault = preventDefault;
 			}
@@ -204,12 +211,14 @@ export class EventSource<E extends EventMap = EventMap > {
 				}
 			};
 
-			// small optimisation
+			// one listener: no copy of the list
 			if (listeners.length == 1) {
 				call( listeners[0] );
 			}
 			else {
+				// the copy keeps the loop safe from listeners added or removed by a listener
 				const temp = listeners.slice();
+
 				for (let i = 0, n = temp.length; i < n; i++) {
 					call( temp[i] );
 					if (ev.propagationStopped) {
@@ -218,9 +227,5 @@ export class EventSource<E extends EventMap = EventMap > {
 				}
 			}
 		}
-
-		//if (defaultHandler && defaultHandler.length && !e.defaultPrevented) {
-		//	return defaultHandler[0](e);
-		//}
 	}
 }

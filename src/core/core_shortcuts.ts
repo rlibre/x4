@@ -24,10 +24,8 @@ import { isArray } from './core_tools';
  * Cmd, Alt and Mod: the key of the commands, which is Ctrl on Windows and
  * Linux, and Cmd on a Mac.
  *
- * This class only holds a list of shortcuts and finds the one a keyboard
- * event is. It is used by Component.addShortcut (the shortcuts of a view,
- * while the focus is in it) and by Application.addShortcut (those of the
- * whole application).
+ * The Shortcuts class only holds a list of shortcuts and finds the one a
+ * keyboard event is; which events it is given, and when, is up to its owner.
  */
 
 export type ShortcutCallback = ( ev: KeyboardEvent ) => void;
@@ -38,9 +36,9 @@ export interface ShortcutOptions {
 }
 
 interface Shortcut {
-	sequence: string;
+	sequence: string;				// lower case, in the order of join: "shift+ctrl+k"
 	callback: ShortcutCallback;
-	editable: boolean;
+	editable: boolean;				// true: also while the user types in a field
 }
 
 interface Keys {
@@ -48,16 +46,16 @@ interface Keys {
 	ctrl: boolean;
 	cmd: boolean;
 	alt: boolean;
-	key: string;
+	key: string;					// the key without its modifiers, in lower case
 }
 
 /** true on a Mac, an iPhone or an iPad: Mod is Cmd there */
 export const isMac = /mac|iphone|ipad/i.test( navigator.platform ?? "" );
 
 /**
+ * Splits a sequence into its modifiers and its key, in lower case:
  * "Shift+Mod+K" -> shift, ctrl (cmd on a Mac), k
  */
-
 function parse( keys: string ): Keys {
 	const parts = keys.toLowerCase( ).split( "+" ).map( p => p.trim( ) );
 	const key = parts.pop( ) || "+";			// "Ctrl++": the key is +
@@ -73,13 +71,16 @@ function parse( keys: string ): Keys {
 }
 
 /**
- * always in the same order: "shift+ctrl+cmd+alt+key"
+ * Writes keys as a sequence, always in the same order: "shift+ctrl+cmd+alt+key"; two
+ * writings of the same shortcut give the same text.
  */
-
 function join( k: Keys ): string {
 	return ( k.shift ? "shift+" : "" ) + ( k.ctrl ? "ctrl+" : "" ) + ( k.cmd ? "cmd+" : "" ) + ( k.alt ? "alt+" : "" ) + k.key;
 }
 
+/**
+ * The sequence of a keyboard event, written as join does; null when AltGr is down.
+ */
 function sequenceOf( ev: KeyboardEvent ): string {
 	// AltGr writes characters, never a command (Windows reports it as ctrl + alt)
 	if( ev.getModifierState( "AltGraph" ) ) {
@@ -100,53 +101,59 @@ function sequenceOf( ev: KeyboardEvent ): string {
 	return join( { shift: ev.shiftKey, ctrl: ev.ctrlKey, cmd: ev.metaKey, alt: ev.altKey, key } );
 }
 
+/**
+ * true when the target takes typing: a field, a list or an editable element.
+ */
 function isEditable( target: EventTarget ): boolean {
 	const el = target as HTMLElement;
 	return el.isContentEditable || el.tagName==="INPUT" || el.tagName==="TEXTAREA" || el.tagName==="SELECT";
 }
 
 /**
- *
+ * A list of shortcuts, and the call of the one a keyboard event is.
  */
-
 export class Shortcuts {
 
-	private list: Shortcut[] = [];
+	#list: Shortcut[] = [];		// the shortcuts, in the order they were added; the first found wins
 
 	/**
+	 * Adds a shortcut: callback is called on the sequence, or on any of the sequences.
 	 * @param keys - a sequence, or several ones for the same action
 	 * @example
 	 * shortcuts.add( "Mod+C", ( ) => this.copy( ) );
 	 * shortcuts.add( ["Mod+Y", "Shift+Mod+Z"], ( ) => this.redo( ) );
 	 */
-
 	add( keys: string | string[], callback: ShortcutCallback, options: ShortcutOptions = {} ) {
 		for( const k of isArray( keys ) ? keys : [keys] ) {
-			this.list.push( { sequence: join( parse( k ) ), callback, editable: !!options.editable } );
+			this.#list.push( { sequence: join( parse( k ) ), callback, editable: !!options.editable } );
 		}
 	}
 
+	/**
+	 * Removes all the shortcuts.
+	 */
 	clear( ) {
-		this.list = [];
+		this.#list = [];
 	}
 
 	/**
-	 * calls the shortcut a key is, if any
+	 * Calls the shortcut a keyboard event is, if any, and prevents the default action of the key.
 	 * @returns true when it was one
 	 */
-
 	handle( ev: KeyboardEvent ): boolean {
 		// already used by what has the focus (Enter on a button...)
 		if( ev.defaultPrevented ) {
 			return false;
 		}
 
+		// in a field, only the shortcuts made for it
 		const sequence = sequenceOf( ev );
-		const found = this.list.find( s => s.sequence===sequence && ( s.editable || !isEditable( ev.target ) ) );
+		const found = this.#list.find( s => s.sequence===sequence && ( s.editable || !isEditable( ev.target ) ) );
 		if( !found ) {
 			return false;
 		}
 
+		// the key does nothing else, then the shortcut is called
 		ev.preventDefault( );
 		found.callback( ev );
 		return true;
@@ -154,9 +161,9 @@ export class Shortcuts {
 }
 
 /**
- * how the keys with a name are written
+ * How the keys with a name are written for the user, by their lower-case name; the others
+ * get a capital first letter.
  */
-
 const key_names: Record<string,string> = {
 	arrowleft: "←",
 	arrowup: "↑",
@@ -173,11 +180,11 @@ const key_names: Record<string,string> = {
  * @example
  * new Button( { icon, tooltip: `Undo (${shortcutText( "Mod+Z" )})` } )
  */
-
 export function shortcutText( keys: string ): string {
 	const k = parse( keys );
 	const key = key_names[k.key] ?? ( k.key[0].toUpperCase( ) + k.key.substring( 1 ) );
 
+	// a Mac shows the signs of its modifiers, in its own order
 	if( isMac ) {
 		return ( k.ctrl ? "⌃" : "" ) + ( k.alt ? "⌥" : "" ) + ( k.shift ? "⇧" : "" ) + ( k.cmd ? "⌘" : "" ) + key;
 	}

@@ -14,6 +14,8 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
+// The module of x4: the core, the components and the global styles.
+
 export * from "./core/component"
 export * from "./core/core_application"
 export * from "./core/core_clipboard"

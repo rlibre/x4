@@ -17,16 +17,21 @@
 import { Component, ComponentEvents, ComponentProps } from './component';
 import { isUnitLess } from "./core_styles";
 import { DOMEventHandler, GlobalDOMEvents, addEvent } from './core_dom';
-import { isNumber, isString, sanitizeHtml } from './core_tools';
+import { isNumber, isString, sanitizeHtml, forEachClass } from './core_tools';
 
-const SVG_NS = "http://www.w3.org/2000/svg"; 
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-// degrees to radian
+/**
+ * Converts an angle from degrees to radians.
+ */
 function d2r( d: number ): number {
 	return d * Math.PI / 180.0;
 }
 
-// polar to cartesian
+/**
+ * The point at distance r from (x, y), at the angle deg in degrees: 0 points to +x (the right),
+ * 90 to +y (down in SVG).
+ */
 function p2c( x: number, y: number, r: number, deg: number ): {x: number,y: number} {
 	const rad = d2r( deg );
 	return {
@@ -35,14 +40,18 @@ function p2c( x: number, y: number, r: number, deg: number ): {x: number,y: numb
 	};
 }
 
-// fix prec for numbers
+/**
+ * Rounds x to 3 decimals, to keep the SVG attributes short.
+ */
 function num( x: number ): number {
 	return Math.round( x * 1000 ) / 1000;
 }
 
-// clean values
+/**
+ * Template tag: builds the string with its numbers rounded to 3 decimals.
+ */
 function clean( a: any, ...b: any ) {
-	// just round number values to 3 digits
+	// the finite numbers rounded; NaN, Infinity and the other values kept as they are
 	b = b.map( ( v: any ) => {
 		if( typeof v === 'number' && isFinite(v) ) {
 			return num(v);
@@ -51,10 +60,9 @@ function clean( a: any, ...b: any ) {
 		return v;
 	});
 
+	// then the parts and the values joined, escapes left as written
 	return String.raw( a, ...b );
 }
-
-
 
 /**
  * Represents a lightweight wrapper around an SVG DOM element that provides
@@ -93,34 +101,32 @@ function clean( a: any, ...b: any ) {
  *   small, ergonomic surface for building and manipulating SVG elements.
  * - Some behaviors depend on small utility helpers (e.g. numeric/unit detection
  *   and event-attachment helpers) provided elsewhere in the codebase.
- *
  */
-
 class SvgItem {
-	protected _dom : SVGElement;
+	protected _dom : SVGElement;		// the element, in the SVG namespace
 
+	/**
+	 * Creates the element of the tag given ("rect", "g"...) in the SVG namespace.
+	 */
 	constructor( tag: string ) {
-		this._dom = document.createElementNS("http://www.w3.org/2000/svg", tag ); 
+		this._dom = document.createElementNS("http://www.w3.org/2000/svg", tag );
 	}
 
 	/**
-	 * @returns the svh element dom
+	 * Returns the SVG element.
 	 */
-
 	getDom( ) {
 		return this._dom;
 	}
 
 	/**
-	 * 
-	 */
-
-	/**
-	 * Remove all attributes from the underlying DOM element.
-	 * @returns The current instance (this) to allow method chaining.
+	 * Removes all the attributes of the element; its children stay.
+	 * @returns this, for chaining.
 	 */
 	reset( ) {
 		const attrs = this._dom.attributes;
+
+		// from the end: the list is live, each removal shortens it
 		for (let i = attrs.length - 1; i >= 0; i--) {
 			this._dom.removeAttribute(attrs[i].name);
 		}
@@ -128,23 +134,20 @@ class SvgItem {
 		return this;
 	}
 
-
 	/**
-	 * change the stroke color
-	 * @param color 
+	 * Sets the stroke color, and its width in px when given (else the width is not changed).
 	 */
-
 	stroke( color: string, width?: number ): this {
 		this.setAttr( 'stroke', color );
 		if( width!==undefined ) {
 			this.setAttr( 'stroke-width', width+'px' );	
 		}
+
 		return this;
 	}
 
 	/**
-	 * change the stroke width
-	 * @param width 
+	 * Sets the stroke width, in px.
 	 */
 	strokeWidth( width: number ): this {
 		this.setAttr( 'stroke-width', width+'px' );
@@ -152,20 +155,17 @@ class SvgItem {
 	}
 
 	/**
-	 * change the stroke cap
-	 * @param cap 
+	 * Sets the shape of the ends of the stroke (stroke-linecap).
 	 */
-
 	strokeCap( cap: "butt" | "round" | "square" ) {
 		return this.setAttr( "stroke-linecap", cap );
 	}
 
 	/**
-	 * change the stroke opacity attribute on the element.
-	 * @param opacity - Opacity value where 0 is fully transparent and 1 is fully opaque.
-	 * @returns The current instance to allow method chaining.
+	 * Sets the opacity of the stroke.
+	 * @param opacity - 0 is fully transparent, 1 fully opaque.
+	 * @returns this, for chaining.
 	 */
-
 	strokeOpacity( opacity: number ) {
 		return this.setAttr( "stroke-opacity", opacity+"" );
 	}
@@ -178,45 +178,40 @@ class SvgItem {
 	 * non-anti-aliased rendering.
 	 *
 	 * @param set - True to enable anti-aliasing ("auto"), false to disable ("crispEdges").
-	 * @returns the current instance to allow chaining).
+	 * @returns this, for chaining.
 	 */
-
 	antiAlias( set: boolean ) {
 		return this.setAttr( "shape-rendering", set ? "auto" : "crispEdges" );
 	}
 
 	/**
-	 * change the fill color
-	 * @param color 
+	 * Sets the fill color; a gradient is given by its `id` (`url(#...)`).
 	 */
-
 	fill( color: string ): this {
 		this.setAttr( 'fill', color );
 		return this;
 	}
 
 	/**
-	 * the element is not filled
+	 * Fills the element with "transparent", so that nothing is seen of its fill.
 	 */
-	
 	no_fill( ): this {
 		this.setAttr( 'fill', "transparent" );
 		return this;
 	}
 
 	/**
-	 * return the given attribute if any 
+	 * Returns the value of the attribute; "" when it is not set.
 	 */
-
 	getAttr( name: string ) : string {
 		const a = this._dom.getAttribute( name ) || '';
 		return a;
 	}
 
 	/**
-	 * return the attribute as number
+	 * Returns the attribute read as a number; 0 when it is not set or empty, NaN when it is not
+	 * a number.
 	 */
-
 	getNumAttr( name: string ) {
 		// not set or empty: 0; "1.5" is 1.5
 		const a = this._dom.getAttribute( name );
@@ -228,12 +223,9 @@ class SvgItem {
 	}
 
 	/**
-	 * define a new attribute
-	 * @param name attibute name
-	 * @param value attribute value
-	 * @returns this
+	 * Sets an attribute; a null or undefined value removes it.
+	 * @returns this, for chaining.
 	 */
-
 	setAttr( name: string, value: string ) : this {
 		if( value===null || value===undefined ) {
 			this._dom.removeAttribute( name );
@@ -241,16 +233,17 @@ class SvgItem {
 		else {
 			this._dom.setAttribute( name, value );
 		}
+
 		return this;
 	}
 
 	/**
-	 * change one style value
+	 * Sets one style property; a number is in px, unless the property has no unit (opacity...).
 	 */
-
 	setStyle<K extends keyof CSSStyleDeclaration>( name: K, value: string | number ) : this {
 		const _style = this._dom.style;
 
+		// a number gets its unit; a string is taken as it is
 		if( isNumber(value) ) {
 			let v = value+"";
 			if( !isUnitLess(name as string) ) {
@@ -267,68 +260,63 @@ class SvgItem {
 	}
 
 	/**
-	 * add a class
-	 * @param cls class name to add 
+	 * Adds a class, or several separated by spaces; an empty name does nothing.
 	 */
-	
 	addClass( cls: string ): this {
 		if( !cls ) {
 			return this;
 		}
-		
-		cls = cls.trim();
-		if( cls.indexOf(' ')>=0 ) {
-			const ccs = cls.split( " " );
-			this._dom.classList.add(...ccs);
+
+		// one name: as it is; several, separated by spaces: one by one
+		if( cls.includes( " " ) ) {
+			forEachClass( cls, name => this._dom.classList.add( name ) );
 		}
 		else {
-			this._dom.classList.add(cls);
+			this._dom.classList.add( cls );
 		}
 
 		return this;
 	}
 
 	/**
-	 * remove a class
-	 * @param cls class name to remove
+	 * Removes a class, or several separated by spaces; an empty name does nothing.
+	 * @returns this, for chaining.
 	 */
-	
 	removeClass( cls: string ): this {
-		if( !cls ) return;
-		
-		if( cls.indexOf(' ')>=0 ) {
-			const ccs = cls.split( " " );
-			this._dom.classList.remove(...ccs);
+		if( !cls ) {
+			return this;
+		}
+
+		// one name: as it is; several, separated by spaces: one by one
+		if( cls.includes( " " ) ) {
+			forEachClass( cls, name => this._dom.classList.remove( name ) );
 		}
 		else {
-			this._dom.classList.remove(cls);
+			this._dom.classList.remove( cls );
 		}
 
 		return this;
 	}
 
 	/**
-	 * 
+	 * Clips the element by the clip path of this id (the id given by `SvgBuilder.addClip`).
 	 */
-
 	clip( id: string ): this {
 		this.setAttr( "clip-path", `url(#${id})` );
 		return this;
 	}
-	
-	/**
-	 * define the whole transformation
-	 */
 
+	/**
+	 * Replaces the whole transform attribute by tr ("rotate( 45 )", "translate( 10 20 )"...).
+	 */
 	transform( tr: string ): this {
 		this.setAttr( "transform", tr );
 		return this;
 	}
 
 	/**
-	 * add a transformation to the current transformation
+	 * Appends tr at the end of the transform attribute.
 	 */
-
 	add_transformation( tr: string ): this {
 		const t = this.getAttr( "transform" );
 		this.setAttr( "transform", t+' '+tr );
@@ -336,83 +324,92 @@ class SvgItem {
 	}
 
 	/**
-	 * remove all transformations
+	 * Removes the transform attribute.
 	 */
-
 	clear_transform( ) {
 		this.setAttr( "transform", null );
 		return this;
 	}
 
 	/**
-	 * rotation
+	 * Replaces the transformation by a rotation of deg degrees around (cx, cy).
 	 */
-
 	rotate( deg: number, cx: number, cy: number ): this {
 		this.transform( `rotate( ${deg} ${cx} ${cy} )` );
 		return this;
 	}
 
+	/**
+	 * Appends a rotation of deg degrees around (cx, cy) to the transformation.
+	 */
 	add_rotation( deg: number, cx: number, cy: number ): this {
 		this.add_transformation( `rotate( ${deg} ${cx} ${cy} )` );
 		return this;
 	}
 
 	/**
-	 * translation
+	 * Replaces the transformation by a translation of (dx, dy).
 	 */
-
 	translate( dx: number, dy: number ): this {
 		this.transform( `translate( ${dx} ${dy} )` );
 		return this;
 	}
 
+	/**
+	 * Appends a translation of (dx, dy) to the transformation.
+	 */
 	add_translation( dx: number, dy: number ): this {
 		this.add_transformation( `translate( ${dx} ${dy} )` );
 		return this;
 	}
 
 	/**
-	 * scaling
+	 * Replaces the transformation by a scale of x on both axes.
 	 */
-
 	scale( x: number ): this {
 		this.transform( `scale( ${x} )` );
 		return this;
 	}
 
+	/**
+	 * Appends a scale of x on both axes to the transformation.
+	 */
 	add_scale( x: number ): this {
 		this.add_transformation( `scale( ${x} )` );
 		return this;
 	}
 
 	/**
-	 * handle SVG DOM event
+	 * Adds a listener of a DOM event to the element; prepend is passed to `addEvent`.
+	 * @returns this, for chaining.
 	 */
-
 	addDOMEvent<K extends keyof GlobalDOMEvents>( name: K, listener: GlobalDOMEvents[K], prepend = false ) {
 		addEvent( this._dom, name, listener as DOMEventHandler, prepend );
 		return this;
 	}
 }
 
-
-
 /**
  * Represents an SVG path element, providing methods for constructing and manipulating SVG paths.
  * It extends `SvgItem` to inherit common SVG element functionalities.
+ * Every drawing method appends its command and writes the whole path in the `d` attribute.
  */
-
 export class SvgPath extends SvgItem {
-	private _path: string;
+	#path: string;		// the path data, the commands appended so far
 
+	/**
+	 * Creates an empty `<path>`.
+	 */
 	constructor( ) {
 		super( 'path' );
-		this._path = '';
+		this.#path = '';
 	}
 
-	private _update( ): this {
-		this.setAttr( 'd', this._path );
+	/**
+	 * Writes the path data in the `d` attribute.
+	 */
+	#update( ): this {
+		this.setAttr( 'd', this.#path );
 		return this;
 	}
 
@@ -421,7 +418,7 @@ export class SvgPath extends SvgItem {
 	 * @returns The current `SvgPath` instance for chaining.
 	 */
 	reset( ) {
-		this._path = "";
+		this.#path = "";
 		super.reset( );
 		return this;
 	}
@@ -434,10 +431,9 @@ export class SvgPath extends SvgItem {
 	 * @param y - The y-coordinate to move to.
 	 * @returns this
 	 */
-
 	moveTo( x: number, y: number ) : this {
-		this._path += clean`M${x},${y}`;
-		return this._update( );
+		this.#path += clean`M${x},${y}`;
+		return this.#update( );
 	}
 
 	/**
@@ -447,10 +443,9 @@ export class SvgPath extends SvgItem {
 	 * @param y - The y-coordinate of the end point.
 	 * @returns this
 	 */
-
 	lineTo( x: number, y: number ): this {
-		this._path += clean`L${x},${y}`;
-		return this._update( );
+		this.#path += clean`L${x},${y}`;
+		return this.#update( );
 	}
 
 	/**
@@ -467,27 +462,23 @@ export class SvgPath extends SvgItem {
 	 *
 	 * @returns The current `SvgPath` instance for chaining.
 	 */
-
 	curveTo( x1: number, y1: number, x2: number, y2: number, x3: number, y3: number ) {
-		this._path += clean`C${x1},${y1} ${x2},${y2} ${x3},${y3}`;
-		return this._update( );
+		this.#path += clean`C${x1},${y1} ${x2},${y2} ${x3},${y3}`;
+		return this.#update( );
 	}
-
 
 	/**
 	 * Closes the current subpath by drawing a straight line from the current position
 	 * to the initial point of the current subpath.
 	 * @returns The current `SvgPath` instance for chaining.
 	 */
-
 	closePath( ): this {
-		this._path += 'Z';
-		return this._update( );
+		this.#path += 'Z';
+		return this.#update( );
 	}
 
 	/**
-	 * draw an arc
-	 * A circular arc around (x, y), from the angle start to end in degrees: 0 is the top,
+	 * Draws a circular arc around (x, y), from the angle start to end in degrees: 0 is the top,
 	 * 90 the right (clockwise). It starts a new subpath at its first point.
 	 *
 	 * @param x - The x-coordinate of the center.
@@ -499,16 +490,32 @@ export class SvgPath extends SvgItem {
 	 *
 	 * @returns this
 	 */
-
 	arc( x: number, y: number, r: number, start: number, end: number, clockwise= true ): this {
 
+		// the ends of the arc; -90 puts the angle 0 at the top
 		const st = p2c( x, y, r, start-90 );
 		const en = p2c( x, y, r, end-90 );
+		const sweep = clockwise ? "1" : "0";
 
-		const flag = ((end-start) <= 180 ? "0" : "1");
-		this._path += clean`M${st.x},${st.y}A${r},${r} 0 ${flag} ${(clockwise ? '1' : '0')} ${en.x},${en.y}`;
+		// a whole turn (0 to 360): svg draws nothing from a point to itself, so two halves,
+		// through the opposite point
+		const wholeTurn = Math.abs( end - start ) >= 360;
+		if( wholeTurn ) {
+			const mid = p2c( x, y, r, start+180-90 );
+			this.#path += clean`M${st.x},${st.y}A${r},${r} 0 0 ${sweep} ${mid.x},${mid.y}A${r},${r} 0 0 ${sweep} ${st.x},${st.y}`;
+			return this.#update( );
+		}
+
+		// the angle covered in the direction of the drawing, 0 to 360 (90 to 0 clockwise: 270);
+		// the large arc flag above 180
+		const delta = clockwise ? end - start : start - end;
+		const covered = ( ( delta % 360 ) + 360 ) % 360;
+		const flag = covered <= 180 ? "0" : "1";
+
+		// a move to the first end, then the arc to the other
+		this.#path += clean`M${st.x},${st.y}A${r},${r} 0 ${flag} ${sweep} ${en.x},${en.y}`;
 		
-		return this._update( );
+		return this.#update( );
 	}
 }
 
@@ -516,20 +523,20 @@ export class SvgPath extends SvgItem {
  * Represents an SVG text element, providing methods for positioning and styling text.
  * It extends `SvgItem` to inherit common SVG element functionalities.
  */
-
 export class SvgText extends SvgItem {
 	/**
 	 * Creates an instance of `SvgText`.
 	 * @param x - The x-coordinate for the text's starting position.
 	 * @param y - The y-coordinate for the text's starting position.
-	 * @param txt - The text content.
+	 * @param txt - The text content, shown as plain text: its HTML is escaped.
 	 */
 	constructor( x: number, y: number, txt: string ) {
 		super( 'text' );
-		
+
 		this.setAttr( 'x', num(x)+'' );
 		this.setAttr( 'y', num(y)+'' );
 
+		// escaped, the text cannot inject elements
 		this._dom.innerHTML = sanitizeHtml( txt );
 	}
 
@@ -562,44 +569,70 @@ export class SvgText extends SvgItem {
 	}
 
 	/**
-	 * Sets the horizontal text alignment.
+	 * Sets the horizontal text alignment: x is the left, the center or the right of the text
+	 * (text-anchor start, middle, end). Another value only logs a warning.
 	 * @param align - The horizontal alignment ("left", "center", or "right").
 	 * @returns The current `SvgText` instance for chaining.
 	 */
 	textAlign( align: 'left' | 'center' | 'right' ): this {
 
+		// the value of text-anchor for each alignment
 		let al;
 		switch( align ) {
-			case 'left': al = 'start'; break;
-			case 'center': al = 'middle'; break;
-			case 'right': al = 'end'; break;
-			default:
-				// If an invalid alignment is provided, do nothing and return this for chaining.
-				// This prevents setting an invalid attribute value.
+			case 'left': {
+				al = 'start';
+				break;
+			}
+			case 'center': {
+				al = 'middle';
+				break;
+			}
+			case 'right': {
+				al = 'end';
+				break;
+			}
+			default: {
+				// an unknown value is told and not set
 				console.warn(`Invalid textAlign value: ${align}. Must be 'left', 'center', or 'right'.`);
 				return this;
+			}
 		}
 
 		return this.setAttr( 'text-anchor', al );
 	}
 
 	/**
-	 * change the vertical alignment: y is the top, the middle, the bottom or the baseline
-	 * of the text. dominant-baseline, read by all the browsers (alignment-baseline is not
-	 * by Firefox before 149)
+	 * Sets the vertical alignment: y is the top, the middle, the bottom or the baseline
+	 * of the text. Another value only logs a warning.
+	 * dominant-baseline, read by all the browsers (alignment-baseline is not
+	 * by Firefox before 149).
 	 */
 	verticalAlign( align: 'top' | 'center' | 'bottom' | 'baseline' ): this {
 
+		// the value of dominant-baseline for each alignment
 		let al;
 		switch( align ) {
-			case 'top': al = 'hanging'; break;
-			case 'center': al = 'central'; break;
-			case 'bottom': al = 'ideographic'; break;
-			case 'baseline': al = 'alphabetic'; break;
-			default:
-				// If an invalid alignment is provided, do nothing and return this for chaining.
+			case 'top': {
+				al = 'hanging';
+				break;
+			}
+			case 'center': {
+				al = 'central';
+				break;
+			}
+			case 'bottom': {
+				al = 'ideographic';
+				break;
+			}
+			case 'baseline': {
+				al = 'alphabetic';
+				break;
+			}
+			default: {
+				// an unknown value is told and not set
 				console.warn(`Invalid verticalAlign value: ${align}. Must be 'top', 'center', 'bottom', or 'baseline'.`);
 				return this;
+			}
 		}
 
 		return this.setAttr( 'dominant-baseline', al );
@@ -610,11 +643,12 @@ export class SvgText extends SvgItem {
  * Represents an SVG icon, which is essentially an SVG element embedded within another.
  * It extends `SvgItem` to inherit common SVG element functionalities.
  */
-
 export class SvgIcon extends SvgItem {
 	/**
-	 * Creates an instance of `SvgIcon` from an SVG string.
-	 * @param svg - The SVG string, optionally prefixed with "data:image/svg+xml,".
+	 * Creates an instance of `SvgIcon` from an SVG string: a new `<svg>` gets the attributes and
+	 * the children of its root. A parse error is logged, not thrown.
+	 * @param svg - The SVG string, optionally prefixed with "data:image/svg+xml," (raw or
+	 * URI-encoded; base64 is not read).
 	 */
 	constructor( svg: string ) {
 		super( "svg" );
@@ -627,6 +661,7 @@ export class SvgIcon extends SvgItem {
 			}
 		}
 
+		// parsed as XML; an error is logged and the build goes on with what came out
 		const parser = new DOMParser();
 		const doc = parser.parseFromString( svg, "image/svg+xml");
 
@@ -636,6 +671,8 @@ export class SvgIcon extends SvgItem {
 		}
 
 		const svgRoot = doc.documentElement; // The <svg> element from the string
+
+		// its attributes (viewBox...) copied on the new element
 		for( let i=0; i<svgRoot.attributes.length; i++) {
 			this._dom.setAttribute( svgRoot.attributes[i].name, svgRoot.attributes[i].value );
 		}
@@ -647,24 +684,22 @@ export class SvgIcon extends SvgItem {
 	}
 }
 
-
-
 /**
  * Represents a generic SVG shape element.
  * It extends `SvgItem` to inherit common SVG element functionalities.
  */
-
 export class SvgShape extends SvgItem {
+	/**
+	 * Creates an element of the tag given ("rect", "ellipse"...).
+	 */
 	constructor( tag: string ) {
 		super( tag );
 	}
 }
 
 /**
- * 
  * Type alias for a number or a percentage string.
  */
-
 type number_or_perc = number | `${string}%`
 
 /**
@@ -673,46 +708,48 @@ type number_or_perc = number | `${string}%`
  */
 export class SvgGradient extends SvgItem {
 
-	private static g_id = 1;
+	static #g_id = 1;		// the number of the next gradient id, shared by all the gradients
 
-	private _id: string;
-	private _stops: { offset: number_or_perc, color: string } [];
+	#id: string;			// its id, "gx-<number>"
+	#stops: { offset: number_or_perc, color: string } [];	// never filled: addStop writes the stops in the DOM
 
 	/**
-	 * Creates an instance of `SvgGradient`.
+	 * Creates an instance of `SvgGradient`, with a new id ("gx-1", "gx-2"...).
 	 * @param x1 - The x-coordinate of the starting point of the gradient vector.
 	 * @param y1 - The y-coordinate of the starting point of the gradient vector.
 	 * @param x2 - The x-coordinate of the ending point of the gradient vector.
 	 * @param y2 - The y-coordinate of the ending point of the gradient vector.
-	 * @returns The current `SvgGradient` instance for chaining.
 	 */
 	constructor( x1: number_or_perc, y1: number_or_perc, x2: number_or_perc, y2: number_or_perc ) {
 		super( 'linearGradient')
-		
-		this._id = 'gx-'+SvgGradient.g_id;
-		SvgGradient.g_id++;
 
-		this.setAttr( 'id', this._id );
+		// a new id, for the fills to point to it
+		this.#id = 'gx-'+SvgGradient.#g_id;
+		SvgGradient.#g_id++;
+
+		// the id and the vector: a percentage kept as it is, a number rounded
+		this.setAttr( 'id', this.#id );
 		this.setAttr( 'x1', isString(x1) ? x1 : num(x1)+'' );
 		this.setAttr( 'x2', isString(x2) ? x2 : num(x2)+'' );
 		this.setAttr( 'y1', isString(y1) ? y1 : num(y1)+'' );
 		this.setAttr( 'y2', isString(y2) ? y2 : num(y2)+'' );
 
-		this._stops = [];
+		this.#stops = [];
 	}
 
 	/**
-	 * Gets the URL reference to this gradient, suitable for use in `fill` or `stroke` attributes.
+	 * Gets the URL reference to this gradient, suitable for use in `fill` or `stroke` attributes,
+	 * not the bare id.
 	 * @returns A string in the format `url(#<gradient_id>)`.
 	 */
 	get id( ) {
-		return 'url(#'+this._id+')';
+		return 'url(#'+this.#id+')';
 	}
 
 	/**
 	 * Adds a color stop to the gradient.
 	 * @param offset - The offset of the color stop, either as a number (0-100) or a percentage string.
-	 * @param color - The color at this stop.
+	 * @param color - The color at this stop, written in the markup as it is (not escaped).
 	 * @returns The current `SvgGradient` instance for chaining.
 	 */
 	addStop( offset: number_or_perc, color: string ): this {
@@ -727,7 +764,6 @@ export class SvgGradient extends SvgItem {
  * Represents an SVG group element (`<g>`), which can contain other SVG elements.
  * It extends `SvgItem` and provides methods for appending various SVG shapes and gradients.
  */
-
 export class SvgGroup extends SvgItem {
 	
 	/**
@@ -746,13 +782,14 @@ export class SvgGroup extends SvgItem {
 	 *
 	 * @returns The appended `SvgItem` instance.
 	 */
-	
-
 	append<K extends SvgItem>( item: K ): K  {
 		this._dom.appendChild( item.getDom() );
 		return item;
 	}
 
+	/**
+	 * Appends the items to this group, in their order. Not chainable: returns nothing.
+	 */
 	appendItems<K extends SvgItem>( items: K[] )  {
 		items.forEach( item => {
 			this._dom.appendChild( item.getDom() );
@@ -763,7 +800,6 @@ export class SvgGroup extends SvgItem {
 	 * Creates and appends an `SvgPath` element to this group.
 	 * @returns The newly created `SvgPath` instance.
 	 */
-
 	path( ): SvgPath {
 		const path = new SvgPath( );
 		return this.append( path );
@@ -787,7 +823,7 @@ export class SvgGroup extends SvgItem {
 	 * @param x - The x-coordinate of the center of the ellipse.
 	 * @param y - The y-coordinate of the center of the ellipse.
 	 * @param r1 - The x-radius of the ellipse.
-	 * @param r2 - The y-radius of the ellipse.
+	 * @param r2 - The y-radius of the ellipse; r1 when not given (a circle).
 	 *
 	 * @returns The newly created `SvgShape` instance representing the ellipse.
 	 */
@@ -819,7 +855,8 @@ export class SvgGroup extends SvgItem {
 	}
 
 	/**
-	 * Creates and appends an `SvgIcon` element to this group.
+	 * Creates and appends an `SvgIcon` element to this group, its size set both as attributes
+	 * and as style (in px).
 	 *
 	 * @param svg - The SVG string content for the icon.
 	 * @param x - The x-coordinate for the icon's position.
@@ -851,14 +888,17 @@ export class SvgGroup extends SvgItem {
 	 */
 	rect( x: number, y: number, w: number, h: number ): SvgShape {
 
+		// a negative height goes up from y: y moves to the top, the height turns positive;
+		// a negative width is only reported by the assert
 		if( h<0 ) {
 			y = y+h;
 			h = -h;
 		}
 
-        console.assert( w>=0 );
-        console.assert( h>=0 );
+		console.assert( w>=0 );
+		console.assert( h>=0 );
 
+		// then the rect, its values rounded
 		const shape = new SvgShape( 'rect' );
 		shape.setAttr( 'x', num(x)+'' );
 		shape.setAttr( 'y', num(y)+'' );
@@ -882,7 +922,6 @@ export class SvgGroup extends SvgItem {
 	}
 
 	/**
-	 * 
 	 * Creates and appends an SVG linear gradient definition to this group.
 	 *
 	 * @example
@@ -898,7 +937,6 @@ export class SvgGroup extends SvgItem {
 	 * @param y2 - The y-coordinate of the ending point of the gradient vector.
 	 * @returns The newly created `SvgGradient` instance.
 	 */
-
 	linear_gradient( x1: number_or_perc, y1: number_or_perc, x2: number_or_perc, y2: number_or_perc ) {
 		const grad = new SvgGradient( x1, y1, x2, y2 );
 		return this.append( grad );
@@ -909,29 +947,25 @@ export class SvgGroup extends SvgItem {
 	 *
 	 * @returns void
 	 */
-
 	clear( ) {
 		const dom = this._dom;
+
 		while( dom.firstChild ) {
 			dom.removeChild( dom.firstChild );
 		}
 	}
 }
 
-
-
-
-
 /**
  * A specialized `SvgGroup` that provides methods for adding SVG definitions like clip paths and patterns.
- * It extends `SvgGroup` to inherit common SVG element functionalities and acts as a container for definitions.
+ * It is a `<g>` that holds the definitions with the other items: the drawing given to `SvgComponent`.
  */
 export class SvgBuilder extends SvgGroup {
-	private static g_clip_id = 1;
-	private static g_pat_id = 1;
-	
+	static #g_clip_id = 1;		// the number of the next clip path id, shared by all the builders
+	static #g_pat_id = 1;		// the number of the next pattern id, shared by all the builders
+
 	/**
-	 * Creates an instance of `SvgBuilder`.
+	 * Creates an instance of `SvgBuilder`: an empty `<g>`.
 	 */
 	constructor( ) {
 		super(  );
@@ -944,26 +978,19 @@ export class SvgBuilder extends SvgGroup {
 	 * @param y - The y-coordinate of the top-left corner of the clipping rectangle.
 	 * @param w - The width of the clipping rectangle.
 	 * @param h - The height of the clipping rectangle.
-	 * @returns An object containing the generated `id` for the clip path and the `SvgGroup` instance representing the clip path.
+	 * @returns An object containing the generated `id` for the clip path (to give to `clip`) and the `SvgGroup` instance representing the clip path.
 	 */
 	addClip( x: number, y: number, w: number, h: number ) {
-		/**
-		 * Adds an SVG clip path definition to the builder.
-		 *
-		 * @param x - The x-coordinate of the top-left corner of the clipping rectangle.
-		 * @param y - The y-coordinate of the top-left corner of the clipping rectangle.
-		 * @param w - The width of the clipping rectangle.
-		 * @param h - The height of the clipping rectangle.
-		 * @returns An object containing the generated `id` for the clip path and the `SvgGroup` instance representing the clip path.
-		 */
-		const id = 'clip-'+SvgBuilder.g_clip_id++;
+		// a `<clipPath>` of a new id, holding the rectangle
+		const id = 'clip-'+SvgBuilder.#g_clip_id++;
 		const clip = new SvgGroup( 'clipPath' );
 		clip.setAttr('id', id );
 		clip.rect( x, y, w, h );
 
+		// in the builder, among the other items
 		this.append(clip);
-        return {id,clip};
-    }
+		return {id,clip};
+	}
 
 	/**
 	 * Adds an SVG pattern definition to the builder.
@@ -972,19 +999,11 @@ export class SvgBuilder extends SvgGroup {
 	 * @param y - The y-coordinate of the pattern tile's top-left corner.
 	 * @param w - The width of the pattern tile.
 	 * @param h - The height of the pattern tile.
-	 * @returns An object containing the generated `id` for the pattern and the `SvgGroup` instance representing the pattern.
+	 * @returns An object containing the generated `id` for the pattern (a fill takes `url(#id)`) and the `SvgGroup` instance representing the pattern.
 	 */
 	addPattern( x: number, y: number, w: number, h: number ) {
-		/**
-		 * Adds an SVG pattern definition to the builder.
-		 *
-		 * @param x - The x-coordinate of the pattern tile's top-left corner.
-		 * @param y - The y-coordinate of the pattern tile's top-left corner.
-		 * @param w - The width of the pattern tile.
-		 * @param h - The height of the pattern tile.
-		 * @returns An object containing the generated `id` for the pattern and the `SvgGroup` instance representing the pattern.
-		 */
-		const id = 'pat-'+SvgBuilder.g_pat_id++;
+		// a `<pattern>` of a new id, its tile at x, y, w, h (patternUnits userSpaceOnUse)
+		const id = 'pat-'+SvgBuilder.#g_pat_id++;
 
 		const pat = new SvgGroup( 'pattern' );
 		pat.setAttr( 'id', id );
@@ -994,19 +1013,19 @@ export class SvgBuilder extends SvgGroup {
 		pat.setAttr( 'height', num(h)+'' );
 		pat.setAttr( 'patternUnits', "userSpaceOnUse" );
 
+		// in the builder, empty: the items of the tile are appended to pat
 		this.append(pat);
 		return {id,pat};
-    }
+	}
 }
-
-
 
 /**
  * Properties for the `SvgComponent`.
  */
-
 export interface SvgProps extends ComponentProps {
+	/** The viewBox attribute of the `<svg>`, as "minx miny width height". */
 	viewbox?: string;
+	/** The drawing shown at start. */
 	svg?: SvgBuilder;
 }
 
@@ -1014,12 +1033,12 @@ export interface SvgProps extends ComponentProps {
  * A component that renders an SVG element, acting as a container for SVG graphics.
  * It extends `Component` and provides methods for setting SVG content.
  */
-
 export class SvgComponent<P extends SvgProps = SvgProps, E extends ComponentEvents = ComponentEvents> extends Component<P,E> {
-	static classPrefix = "x4";
+	static classPrefix = "x4";		// the prefix of its CSS class: "x4svgcomponent"
 
 	/**
-	 * Creates an instance of `SvgComponent`.
+	 * Creates an instance of `SvgComponent`: an `<svg>`, with its viewBox and its drawing when
+	 * given.
 	 * @param props - The properties for the SVG component.
 	 */
 	constructor( props: P ) {
@@ -1027,6 +1046,7 @@ export class SvgComponent<P extends SvgProps = SvgProps, E extends ComponentEven
 
 		this.setAttribute( 'xmlns', SVG_NS );
 
+		// then the optional viewBox and drawing
 		if( props.viewbox ) {
 			this.setAttribute( "viewBox", props.viewbox );
 		}

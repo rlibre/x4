@@ -50,8 +50,8 @@ let kept: ClipboardContent = null;
 /**
  * The image to read among the types of the clipboard: the PNG when there is one, every
  * program reads it; else the first image (a program puts its own format first: a SVG).
+ * undefined when there is no image.
  */
-
 function imageTypeOf( types: readonly string[] ): string {
 	if( types.includes( "image/png" ) ) {
 		return "image/png";
@@ -60,11 +60,17 @@ function imageTypeOf( types: readonly string[] ): string {
 	return types.find( type => type.startsWith( "image/" ) );
 }
 
+/**
+ * Converts an image of any format the browser can show into a PNG, at its natural size;
+ * rejects when the blob is not an image.
+ */
 function toPng( image: Blob ): Promise<Blob> {
 	return new Promise( ( resolve, reject ) => {
+		// the image is loaded from a temporary url
 		const url = URL.createObjectURL( image );
 		const img = document.createElement( "img" );
 
+		// loaded: drawn on a canvas of its size, which gives the PNG
 		img.onload = ( ) => {
 			URL.revokeObjectURL( url );
 
@@ -95,8 +101,8 @@ function toPng( image: Blob ): Promise<Blob> {
  * setClipboard( { text: "hello" } );
  * setClipboard( { image: blob, text: "the same, for what cannot paste an image" } );
  */
-
 export async function setClipboard( data: ClipboardContent ): Promise<boolean> {
+	// kept first: it is read back when the system does not answer
 	kept = { text: data.text, image: data.image };
 
 	// not there on a page that is not served in https
@@ -106,6 +112,7 @@ export async function setClipboard( data: ClipboardContent ): Promise<boolean> {
 	}
 
 	try {
+		// a text alone; none gives an empty text
 		if( !data.image ) {
 			await system.writeText( data.text ?? "" );
 			return true;
@@ -117,6 +124,7 @@ export async function setClipboard( data: ClipboardContent ): Promise<boolean> {
 			"image/png": data.image.type==="image/png" ? data.image : toPng( data.image ),
 		};
 
+		// the text beside the image, for what cannot paste an image
 		if( data.text ) {
 			parts["text/plain"] = new Blob( [data.text], { type: "text/plain" } );
 		}
@@ -125,6 +133,7 @@ export async function setClipboard( data: ClipboardContent ): Promise<boolean> {
 		return true;
 	}
 	catch( e ) {
+		// refused, or the image could not be converted
 		return false;
 	}
 }
@@ -132,9 +141,9 @@ export async function setClipboard( data: ClipboardContent ): Promise<boolean> {
 /**
  * Read the clipboard, from a menu or a button.
  *
- * @returns what the system holds, its image as a PNG when it has one. When it
- * refuses or cannot be asked, what the application set last. Never files: see
- * getEventClipboard.
+ * @returns what the system holds: its first text, its first image (the PNG when there is
+ * one, else the first image type, as it is). When it refuses or cannot be asked, what the
+ * application set last. Never files: see getEventClipboard.
  *
  * @example
  * const data = await getClipboard( );
@@ -142,7 +151,6 @@ export async function setClipboard( data: ClipboardContent ): Promise<boolean> {
  * 	input.setValue( data.text );
  * }
  */
-
 export async function getClipboard( ): Promise<ClipboardRead> {
 	const system = navigator.clipboard;
 
@@ -154,6 +162,7 @@ export async function getClipboard( ): Promise<ClipboardRead> {
 				return { text: text || undefined, files: [] };
 			}
 
+			// the first text and the first image found among the items
 			const data: ClipboardRead = { files: [] };
 
 			for( const item of await system.read( ) ) {
@@ -177,6 +186,7 @@ export async function getClipboard( ): Promise<ClipboardRead> {
 		}
 	}
 
+	// no system, or it refused: what the application set last
 	if( kept ) {
 		return { text: kept.text, image: kept.image, files: [] };
 	}
@@ -192,8 +202,8 @@ export async function getClipboard( ): Promise<ClipboardRead> {
  * @example
  * { text: _tr.global.paste, disabled: !canReadClipboard( ), click: ( ) => this.paste( ) }
  */
-
 export function canReadClipboard( ): boolean {
+	// the system can be asked: it may have something
 	const system = navigator.clipboard;
 	if( system && ( system.read || system.readText ) ) {
 		return true;
@@ -211,17 +221,18 @@ export function canReadClipboard( ): boolean {
  * 	setEventClipboard( ev, { text: this.getSelectedText( ) } );
  * } );
  */
-
 export function setEventClipboard( ev: ClipboardEvent, data: ClipboardContent ): void {
+	// kept, for getClipboard when the system does not answer
 	kept = { text: data.text, image: data.image };
 
 	ev.preventDefault( );
 
+	// the text, through the event
 	if( data.text!==undefined && ev.clipboardData ) {
 		ev.clipboardData.setData( "text/plain", data.text );
 	}
 
-	// the event only takes texts: the image is given to the system
+	// the event only takes texts: the image is given to the system, with the text, not awaited
 	if( data.image ) {
 		setClipboard( data );
 	}
@@ -229,8 +240,8 @@ export function setEventClipboard( ev: ClipboardEvent, data: ClipboardContent ):
 
 /**
  * Read the clipboard in a "paste" event, its image the PNG file when there is
- * one. The default of the event is left as it is: prevent it when what was
- * read is used.
+ * one, else the first image file. The default of the event is left as it is:
+ * prevent it when what was read is used.
  *
  * @example
  * this.addDOMEvent( "paste", ev => {
@@ -241,15 +252,16 @@ export function setEventClipboard( ev: ClipboardEvent, data: ClipboardContent ):
  * 	}
  * } );
  */
-
 export function getEventClipboard( ev: ClipboardEvent ): ClipboardRead {
 	const data: ClipboardRead = { files: [] };
 
+	// the text and all the files of the event
 	const transfer = ev.clipboardData;
 	if( transfer ) {
 		data.text = transfer.getData( "text/plain" ) || undefined;
 		data.files = Array.from( transfer.files );
 
+		// the image is one of the files
 		const imageType = imageTypeOf( data.files.map( file => file.type ) );
 		data.image = data.files.find( file => file.type===imageType );
 	}

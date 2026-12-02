@@ -142,7 +142,7 @@ interface ComponentProps {
   width?: string | number
   height?: string | number
   flex?: number | boolean                            // true → "x4flex"; number → flex-grow
-  disabled?: boolean
+  disabled?: boolean                                 // disabled from its construction
   hidden?: boolean
   tooltip?: string                                   // shown as html: escape a text from a user (see initTooltips)
   existingDOM?: HTMLElement                          // wrap an existing DOM node
@@ -157,7 +157,7 @@ type ComponentContent =
 ```ts
 readonly dom: Element
 readonly props: P
-protected readonly clsprefix: string
+protected readonly clsprefix: string   // deprecated: always undefined, to be removed
 ```
 
 ### CSS classes
@@ -215,7 +215,7 @@ getComputedStyle(): CSSStyleDeclaration
 ### DOM events / content / tree
 
 ```ts
-addDOMEvent<K extends keyof GlobalDOMEvents>(name: K, listener, prepend?: boolean): void
+addDOMEvent<K extends keyof GlobalDOMEvents>(name: K, listener, prepend?: boolean): void   // prepend is not used: the listener comes after the others
 setDOMEvents(events: GlobalDOMEvents): void
 
 setContent(content: ComponentContent): void
@@ -224,11 +224,13 @@ prependContent(content: ComponentContent): void
 clearContent(): void
 removeChild(child: Component): void
 
-query<T extends Component>(selector: string): T
-queryAll(selector: string): Component[]
+query<T extends Component>(selector: string): T   // the component of the first element that matches; null: none matches,
+                                                  // undefined: that element has no component
+queryAll(selector: string): Component[]           // an element with no component is wrapped in a Component
 firstChild<T>(): T;  lastChild<T>(): T
 nextElement<T>(): T; prevElement<T>(): T
-parentElement<T>(cls?: Constructor<T>): T
+parentElement<T>(cls?: Constructor<T>): T   // cls: the first ancestor of that class, null if none; without cls: the component
+                                            // of the parent element only (undefined when it has none), no search up
 closest<T>(selector: string): T             // this one or an ancestor whose element matches the css selector; null if none
 contains(other: Component | Node): boolean  // other (a node, or the element of a component) is the element of this one or inside it
 childCount(): number
@@ -255,6 +257,8 @@ hasFocus(): boolean
 getBoundingRect(): Rect
 scrollIntoView(arg?: boolean | ScrollIntoViewOptions): void
 setCapture(pointerId: number): void;  releaseCapture(pointerId: number): void
+  // a captured drag ends on pointerup and on pointercancel alike: the browser cancels a pointer
+  // (a touch taken by a gesture...) without a pointerup, and releases the capture itself
 animate(keyframes: Keyframe[], duration: number): void
 onGlobalEvent(cb: (ev: EvMessage) => void): void   // auto-removed on DOM removal
 queryInterface<T>(name: string): T     // "form-element" → IFormElement; "tab-handler" → ITabHandler
@@ -313,10 +317,11 @@ static getLocale(): string                  // the forced one, else _tr.global.l
 static getCurrency(): string
 focusNext(next: boolean): boolean
 addShortcut(keys: string | string[], callback: (ev: KeyboardEvent) => void, options?: ShortcutOptions): void   // see Shortcuts
-setupSocketMessaging(path?: string, looseCallback?: () => void): void
+setupSocketMessaging(path?: string, looseCallback?: () => void): void   // path: "host:port/path" without protocol (ws, wss on
+                                                                       // https); none: the host and port of the page, /ws
 getStorage(name: string): string
 setStorage(name: string, value: string|number): void
-getStorageJSON(name: string): any
+getStorageJSON(name: string): any         // null when the key is missing, undefined when it is not JSON
 setStorageJSON(name: string, value: any): void
 readonly static process: { getMaxTouchPoints(): number }
 ```
@@ -494,7 +499,9 @@ interface DockingViewProps extends ComponentProps {
 }
 class DockingView extends Component {
   getState(): DockLayout                   // plain data, to save
-  setState(layout: unknown): void          // a saved layout; what it lacks comes from props.layout
+  setState(layout: unknown): void          // a saved layout; a panel it lacks is added: a content as a tab of the first
+                                           // contents, a tool at the end of its band of props.layout (or floating as there);
+                                           // hidden when props.layout hides it
   resetLayout(): void                      // back to props.layout
   showPanel(id: string, show?: boolean): void
   isPanelVisible(id: string): boolean
@@ -603,7 +610,7 @@ interface ImageProps extends ComponentProps {
   alt?: string
   fit?: "fill" | "contain" | "cover" | "scale-down"
   position?: string
-  lazy?: boolean
+  lazy?: boolean                           // true: loaded when it nears the view (loading="lazy")
   candrop?: boolean                        // accept drag&drop of a file
   accept?: string
   draggable?: boolean
@@ -799,7 +806,9 @@ type InputProps = TextInputProps | CheckboxProps | RadioProps | RangeProps
 
 interface BaseProps extends ComponentProps {
   name?: string                            // required for Form.getValues/setValues
-  autofocus?: boolean; required?: boolean; readonly?: boolean; placeholder?: string   // required, readonly: not on checkbox, radio; placeholder: text, email, password, number
+  autofocus?: boolean; required?: boolean; readonly?: boolean; placeholder?: string   // required, readonly: no html attribute on checkbox, radio; placeholder: text, email, password, number
+  // required (isValid): a text not empty; a checkbox checked, as in a form of the browser ("I accept the terms";
+  //   a yes / no left free is not required); a radio: one radio of its group checked
   focus?: EventCallback<EvFocus>; change?: EventCallback<EvChange>
 }
 // TextInputProps: type?: "text"|"email"|"password"; value?: string|number; maxlength?, minlength?,
@@ -811,14 +820,15 @@ interface BaseProps extends ComponentProps {
 // FileProps:      type: "file"; accept: string|string[]
 
 class Input extends Component<InputProps> {
-  getValue(): string;  setValue(value: string): void
+  getValue(): string;  setValue(value: string): void   // null or undefined: an empty field
   getNumValue(defNan?: number): number
-  setNumValue(value: number, ndec?: number): void   // ndec: -1=auto, -2=step, ≥0=fixed
+  setNumValue(value: number, ndec?: number): void   // ndec: -1=auto, -2=the decimals of step (4 at most; type number only),
+                                                    // ≥0=fixed; undefined, null or NaN empty the field
   getCheck(): boolean; setCheck(ck: boolean): void   // checkbox/radio
   setReadOnly(ro: boolean): void
   selectAll(): void; select(start: number, length?: number): void
   getSelection(): { start: number; length: number }
-  isValid(): boolean
+  isValid(): boolean                        // false when required and not given: see required above
 }
 ```
 
@@ -1052,7 +1062,7 @@ interface ColorInputProps extends BoxProps {
   change?: EventCallback<EvColorChange>    // user changes only, not setColor
 }
 // typing: the text is not rewritten while typed; on blur it is written from the color in the typed form (#... or rgb...)
-class ColorInput extends HBox {            // queryInterface("form-element"): "#rrggbb" or null
+class ColorInput extends HBox {            // queryInterface("form-element"): "#rrggbb" ("#rrggbbaa" when not opaque) or null
   getColor(): Color; getValue(): string
   setColor(color: Color | string): void; setSwatches(swatches): void
 }
@@ -1129,7 +1139,7 @@ class Listbox extends Component {
 ```ts
 interface GridviewProps extends ComponentProps {
   store: DataStore                          // required
-  columns: GridColumn[]                     // required
+  columns: GridColumn[]                     // required; copied: the grid does not change the objects given (getColumns gives its own)
   footer?: boolean; emptyMsg?: string
   multisel?: boolean                        // Ctrl+click adds or removes a row, Shift+click a range, Ctrl+A all
   sort?: { field_id: string; asc?: boolean }   // the first sort; ascending only when asc is true
@@ -1139,13 +1149,14 @@ interface GridviewProps extends ComponentProps {
   selectionChange?: EventCallback<EvSelectionChange>
 }
 class Gridview extends Component {
-  setStore(store: DataStore): void
+  setStore(store: DataStore): void          // drawn at once; the selected ids the new store has are kept, the others leave (selectionChange); null: empty
   setColTitle(col_name: string, title: string): void
+  getColumns(): GridColumn[]                // copies of the columns as the grid holds them: widths of the moment (dragged, computed for flex), flex, titles
   sortCol(colId: any, ascending: boolean): void     // colId: the id of the column, not its index
   getView(): DataView
   getSelection(): DataRecord[]              // null when nothing is selected
   getFirstSel(): DataRecord                 // null when nothing is selected
-  selectItem(id, ensureVisible?: boolean): void   // may be called before the grid is shown (then nothing is scrolled)
+  selectItem(id, ensureVisible?: boolean): void   // multisel: added to the selection; without: the only row selected; may be called before the grid is shown (then nothing is scrolled)
   clearSelection(): void
   selectAll(): void                         // multisel only; keeps the id of every record: costs memory on a very large view
   navigate(sens: kbNav): boolean
@@ -1200,6 +1211,7 @@ interface SpreadsheetColumn {               // GridColumn +
 interface EvCellChange { row; col /* index */; colId /* store key */; value /* writable */; oldValue }
 class Spreadsheet extends Component {
   getSelection(): /* cell */; navigate(sens: kbNav): boolean; lock(lock): void
+  getColumns(): SpreadsheetColumn[]                  // copies of the columns as the sheet holds them (widths of the moment, flex); the columns given are copied
   clearSelection(notify = true): void               // no cell selected; notify: selectionChange, its selection empty
   editCell(row, col, clear = false): boolean         // cell must be visible
   stopEdit(commit = true): void;  isEditing(): boolean
@@ -1232,19 +1244,19 @@ interface ChartProps extends SvgProps {
   series: ChartSerie[]                      // required; pie & donut use the first serie
   labels?: string[]                         // default: 1, 2, 3...; radar: the name of each axis
   xaxis?: ChartAxis;  yaxis?: ChartAxis     // { name?, ticks?, min?, max?, step? }, all computed by default; on x: max = number of points, step = points between labels (>= 1), min not used
-  legend?: boolean                          // default: shown when 2+ named series
+  legend?: boolean                          // default: shown when 2+ named series; pie, donut: when labels are given
   stacked?: boolean
   formatter?: (value: number) => string     // default: chartFormatUnit (1.5k, 2M...)
   click?                                    // EvChartClick { serie, index, value }
 }
-interface ChartSerie { name?; values: number[] /* undefined = hole */; color?; fill?; dots? }
+interface ChartSerie { name?; values: number[] /* undefined = hole; stacked: counts 0, no hole */; color?; fill?; dots? }
 class Chart extends SvgComponent {
   setType(type): void;  setSeries(series, labels?): void;  setLabels(labels): void
   setTicks(sens: "x" | "y", ticks: ChartTick[]): void
 }
 // Colors: CSS variables --chart-color-1..8 (or serie.color). Size it with width/height/flex like any component.
 // radar: an axis for each point (3 at least), the first at the top, clockwise; the center is yaxis.min (0 by
-//   default), the outer ring yaxis.max; a ring for each tick of the y scale (yaxis.step, yaxis.ticks), their
+//   default, lower when a value is negative), the outer ring yaxis.max; a ring for each tick of the y scale (yaxis.step, yaxis.ticks), their
 //   values along the first axis. Each serie is a closed line, tinted inside (serie.fill: its color, "none": the
 //   line only); a value missing is at the center. xaxis.name, yaxis.name and stacked are not used.
 // Minimal by design: no dual axis, mixed types, time axis, zoom or animation — use a dedicated library for those.
@@ -1308,7 +1320,7 @@ type BtnGroupItem = predefined | Button | Label | Input
 //   "ok.outline.default.disabled" ; "-"/">>" = Flex spacer ; "~" = Space 1em
 interface BtnGroupProps extends Omit<ComponentProps,"content"> {
   items: BtnGroupItem[]
-  align?: "left"|"center"|"right"; vertical?: boolean; reverse?: boolean
+  align?: "left"|"center"|"right"; vertical?: boolean; reverse?: boolean   // reverse: the items in the reverse order
   btnclick?: EventCallback<EvBtnClick>
 }
 class BtnGroup extends Box {
@@ -1323,7 +1335,7 @@ class BtnGroup extends Box {
 interface ButtonProps extends ComponentProps {
   label?: string | UnsafeHtml
   icon?: string
-  tabindex?: number | boolean
+  tabindex?: number | boolean              // false or absent: no tabindex attribute (a button stays in the tab order)
   autorepeat?: number | boolean            // true=200ms; number=interval (first fire after 500ms)
   click?: EventCallback<EvClick>
   menu?: MenuElement[] | (() => MenuElement[])   // a click opens this Menu under the button, in place of the click event;
@@ -1400,7 +1412,8 @@ class Dialog extends Popup {
   getBtnBar(): BtnGroup
   setTitle(title: string): void
   show(): this                             // each time: the focus on its first field
-  showAsync(): Promise<string>             // the name of the clicked button; null when closed without a button (Escape, close box)
+  showAsync(): Promise<string>             // the name of the clicked button; null when closed without a button (Escape, close box);
+                                           // the same dialog can be opened again: each opening resolves with its own button
 }
 // Keys: Escape closes it (or clicks `closable` when it is a button name). Enter clicks its default
 //   button ("ok.default" in buttons), except in a textarea or an element contenteditable, where Enter is
@@ -1597,12 +1610,30 @@ class Video extends Box {                   // class x4video; props: src? (a fil
 }
 // The image fills the box of the Video, fitted (object-fit: contain): the box keeps its size, whatever the size of the stream.
 class Calendar extends VBox {               // props: date?, minDate?, maxDate? (days out of them cannot be chosen), change ("change": the day clicked)
-  getDate(): Date; setDate(date: Date): void   // copies: the calendar keeps its own date
+  getDate(): Date; setDate(date: Date): void   // copies: the calendar keeps its own date; setDate keeps it between minDate and maxDate
 }
 class ColorPicker extends VBox {           // props: color, swatches?, nullable?, alpha? (false: no alpha slider, opaque colors); "change": EvColorChange, also fired once when built
   getColor(): Color; setColor(color: Color | string): void; setSwatches(swatches): void
 }
 class Panel extends VBox { setTitle(title: string): void }   // the text of its title: its icon stays
+interface SectionProps extends BoxProps {
+  title: string           // in bold on the title line
+  icon?: string           // before the title
+  open?: boolean          // false: folded at first; open by default
+  tools?: Component[]     // at the right of the title line; a click on them does not fold
+  draggable?: boolean     // its title line can be dragged onto another section of the same parent: above it (its upper half) or under it
+  toggle?: EventCallback<EvToggle>   // the user folded or opened it
+  move?: EventCallback<ComponentEvent>   // the user moved it among its sisters: the new order is the one of the children of the parent
+}
+interface EvToggle extends ComponentEvent { readonly open: boolean }
+class Section extends VBox<SectionProps, SectionEvents> {   // class x4section; a part that folds: a title line (chevron, icon, title, summary, tools) and a body (props.content)
+  setSummary(text: string): void          // a short text after the title, still shown when folded
+  setContent(content: ComponentContent): void   // the body
+  setOpen(open: boolean): void; isOpen(): boolean; toggle(): void   // by the code: no event
+}
+// new Section( { title: "UART 1", icon: plugIcon, tools: [ settingsButton ], content: view, toggle: ev => saveOpen( ev.open ) } )
+// A click on the title line folds or opens it (not on a tool). Nothing is kept by the browser: an application that wants
+// to keep it stores ev.open and gives it back as open.
 class Breadcrumbs extends HBox { setItems(elements): void }
 interface KeyboardProps extends BoxProps {
   locale?: string      // "fr-FR" (default), "de-CH", "pl"...
@@ -1630,12 +1661,15 @@ class Header extends HBox                  // resizable column header; updates t
 namespace data {                           // field decorators
   id(): FieldDecorator
   string(props?: MetaData); int(props?); float(props?); bool(props?); date(props?)
-  calc(props?: MetaData)                   // computed field (getter)
+  calc(props?: MetaData)                   // computed field: getRaw returns props.calc(rec) (records are plain objects:
+                                           // a getter of the model class is never read)
+                                           // @data.calc( { calc: rec => rec.first + ' ' + rec.last } ) full_name: string;
   array(ctor: ModelConstructor, props?: MetaData)
   any(props?: MetaData)
   field(data: MetaData)                    // generic
 }
 type FieldType = "string"|"int"|"float"|"date"|"bool"|"array"|"object"|"any"|"calc"
+                                           // array: not converted, kept as given; a warning in the console for each value read
 interface MetaData { type?: FieldType; required?: boolean; prec?: number; calc?: (rec)=>any; model?: DataModel }
 interface FieldInfo extends MetaData { name: string }
 type DataRecord<T> = Partial<T> & object
@@ -1644,7 +1678,7 @@ type DataRecordID = any
 class DataModel<T = any> {
   getFields(): FieldInfo[]
   getFieldIndex(name: string): number
-  getID(rec: DataRecord): any
+  getID(rec: DataRecord): any               // the value of the field of @data.id(); undefined when the model has none
   getRaw(name: string|number, rec: DataRecord): any
   getField(name: string, rec: DataRecord): string
   serialize<T>(input: DataRecord): T
@@ -1664,7 +1698,7 @@ class DataStore<T> extends EventSource {
   append(rec); appendRaw(rec); update(rec): boolean; delete(id): boolean
   getById(id): DataRecord<T>; getByIndex(index): DataRecord<T>; indexOfId(id): number  // binary search
   get count(): number; get fields(): FieldInfo[]
-  forEach(cb); find(cb): DataRecord; getMaxId(): number
+  forEach(cb); find(cb): DataRecord; getMaxId(): number   // forEach: a truthy return of cb stops the loop
   load(url?): Promise<void>; reload(): Promise<any>; export(): DataRecord<T>[]
   createIndex(filter): DataIndex; createView(opts?): DataView; moveTo(other): void
   changed(): void; getModel(): DataModel<T>
@@ -1709,10 +1743,10 @@ class Router extends EventSource {
   constructor(useHash?: boolean)           // default true (# URLs)
   get(uri: string|RegExp, handler: (params: any, path: string) => void): void   // the first route that matches is called, in the order of get: "/*" last is the route for the rest (params.wild)
   init(): void                             // trigger the current route
-  navigate(uri: string, notify?: boolean, replace?: boolean): boolean
+  navigate(uri: string, notify?: boolean, replace?: boolean): boolean   // false when no route matches: "error", no "change"
   // Events: "change" → { value: string } ; "error" → { code: 404, message: string }
 }
-parseRoute(str: string|RegExp, loose?: boolean): Segment
+parseRoute(str: string|RegExp, loose?: boolean): Segment   // the fixed segments of a string are literal ("/file.json"); regex syntax: give a RegExp
 ```
 
 ---
@@ -1768,7 +1802,7 @@ interface ClipboardRead extends ClipboardContent { files: File[] }   // files: o
 
 // from a menu or a button: asynchronous, never fail
 setClipboard(data: ClipboardContent): Promise<boolean>   // false: the system refused
-getClipboard(): Promise<ClipboardRead>
+getClipboard(): Promise<ClipboardRead>   // image: the PNG when there is one, else the first image type as it is
 canReadClipboard(): boolean                              // false: nothing to paste, disable the item
 
 // in a "copy", "cut" or "paste" event
@@ -1897,6 +1931,8 @@ class UnsafeHtml extends String            // raw, unescaped HTML marker
 unsafeHtml(x: string): UnsafeHtml
 unsafe(strings, ...values): UnsafeHtml     // template tag: unsafe`<b>${x}</b>`; values escaped (an UnsafeHtml kept), null/undefined write nothing, 0 and false are written
 sanitizeHtml(input: string): string        // escape &<>"' for safe text insertion
+escapeRegExp(text: string): string         // a \ before the characters special in a RegExp: the result matches text itself
+forEachClass(cls: string, fn: (name: string) => void): void   // each name of "a  b c", empty ones skipped; no array made
 safeText(v: string | UnsafeHtml): string   // UnsafeHtml passes through; plain string is escaped
 
 class Rect {
@@ -1913,8 +1949,9 @@ class Timer { setTimeout; clearTimeout; setInterval; clearInterval; clearAllTime
 
 class Color {
   // new Color(value) | new Color(r,g,b,a?)   a: 0..1, default 1
-  // value: "#rgb", "#rrggbb", "#rrggbbaa", "rgb()", "rgba()", a name ("cyan", "transparent"), "var(--name)",
-  //   and any other colour the browser knows (hsl(), oklch(), color-mix()), read from the pixel it paints
+  // value: "#rgb", "#rrggbb", "#rrggbbaa", "rgb()", "rgba()", a name ("cyan", "transparent"), "var(--name)", "var(--name, fallback)",
+  //   and any other colour the browser knows (hsl(), oklch(), color-mix()), read from the pixel it paints;
+  //   a text it cannot read gives red, isInvalid() true; var() is read on the root element
   setValue(value): this; setRgb(r,g,b,a?): this; setHsv(h,s,v,a?): this; setAlpha(a): this
   getAlpha(): number
   lighten(percent): this; darken(percent): this   // toward white / black, 0-100, each component rounded
@@ -1926,21 +1963,29 @@ class Color {
   toHexString(): string; toNumber(): number
   toRgbString(withAlpha = false): string   // "rgb(r,g,b)"; true: "rgba(r,g,b,0.500)" when not opaque, "rgb(...)" when opaque
   toRgb(): Rgb; toHsv(): Hsv
+  clone(): Color                           // a new Color, same values (alpha exact), invalid when this one is
 }
 
 enum kbNav { first, prev, pgdn, pgup, next, last, left, right }
 enum kbTreeNav { first, prev, next, last, parent, child, expand, collapse, toggle }
 
 // Type guards
-isString(v): v is string; isNumber(v): v is number; isArray(v): v is any[]
-isFunction(v): v is Function; isDate(v): v is Date; isPlainObject(v): v is Record<string,any>
+isString(v): v is string; isNumber(v): v is number; isArray(v): v is any[]   // isNumber: false for NaN and Infinity
+isFunction(v): v is Function; isDate(v): v is Date; isPlainObject(v): v is Record<string,any>   // isDate: false for an invalid Date
 
 // Geometry / strings
-centerRect(inner: IRect, outer: IRect, margin?): IRect
+centerRect(inner: IRect, outer: IRect, margin?): IRect   // inner scaled to fill outer less the margin, its ratio kept, then centered
 sprintf(format, ...args): string           // replaces {0} {1}...
 pad(what, size, ch?): string               // >0 padEnd, <0 padStart
-pascalCase(s): string; camelCase(s): string; clamp<T>(v, min, max): T
+pascalCase(s): string                      // in spite of its name, kebab case: theThingToCase -> the-thing-to-case
+camelCase(s): string; clamp<T>(v, min, max): T
 measureText(str, size, bold?): number      // width in Helvetica, from core_pdf (see PDF)
+
+// Files
+saveFile(data: Blob | string | Uint8Array, filename: string, type = "application/octet-stream"): void
+// the browser downloads data as a file under filename; type: the mime type of a text or of bytes (a Blob keeps its own).
+// To call from an action of the user (a click): a browser may refuse a download that no action started.
+// saveFile( csv, "people.csv", "text/csv" ); saveFile( pdf.buildBlob( ), "report.pdf" )
 
 // Dates
 date_format(date, options?): string       // options: Intl.DateTimeFormat in the locale; without: formatIntlDate(date)
@@ -1970,7 +2015,8 @@ dispatchEvent(ev): void
 getFocusableElements(root): Element[]
 getScrollbarSize(): number; getGlobalZoom(): number
 getSystemMetrics(part: "scrollbar"|"zoom"): number
-setWaitCursor(wait: boolean): void; beep(): void
+setWaitCursor(wait: boolean): void   // deprecated: write document.body.style.cursor ("wait", then "")
+beep(): void
 isUnitLess(name): boolean; isFeatureAvailable(name: "eyedropper"): boolean
 
 const unitless                              // set of unitless CSS props
@@ -1994,7 +2040,7 @@ d day (no zero)    D day (2 digits)     j short day (mon)   J long day (monday)
 w week number (ISO 8601)      W week (2 digits)    m month (no zero)   M month (2 digits)
 o short month      O long month         y/Y year            h 24h hour
 H hour (2 digits)  i minutes            I minutes (2 dig)   s seconds
-S seconds (2 dig)  a am/pm              l ms                L ms (3 digits)
+S seconds (2 dig)  a or A am/pm         l ms                L ms (3 digits)
 {free text}        any other char inserted as-is
 ```
 
@@ -2013,7 +2059,8 @@ class SvgBuilder extends SvgGroup {
 }
 // Items: SvgGroup, SvgPath (moveTo/lineTo/curveTo/arc/closePath), SvgText (font/fontSize/textAlign),
 //        SvgShape, SvgIcon, SvgGradient (addStop)
-// arc(x, y, r, start, end): angles in degrees, 0 is the top, 90 the right; it starts a new subpath
+// arc(x, y, r, start, end, clockwise?): angles in degrees, 0 is the top, 90 the right; it starts a new subpath;
+//   0 to 360: the whole circle; clockwise false: drawn the other way (0 to 90: three quarters)
 // addStop(offset, color): a number is a percentage (20 → "20%"), "50%" as it is
 // getNumAttr(name): 0 when not set; SvgIcon(svg): its svg needs xmlns="http://www.w3.org/2000/svg"
 ```
@@ -2105,7 +2152,8 @@ type GanttID = string | number
 type GanttScale = "hour" | "day" | "week" | "month"
 interface GanttTask {
   id: GanttID; title: string
-  start?: Date; end?: Date                 // a date without hours is a whole day: end is its last day, included; none: the day of start
+  start?: Date; end?: Date                 // a date without hours is a whole day: end is its last day, included; no end: the day of start
+                                           // (no length when start has hours); no start: no bar
   progress?: number                        // 0 to 100
   milestone?: boolean                      // a diamond in the middle of its day
   children?: GanttTask[]                   // a group: from the first start of its tasks to their last end, its progress weighted by their length
@@ -2125,7 +2173,9 @@ interface GanttProps extends Omit<ComponentProps, "content"> {
   tasks?: GanttTask[]
   columns?: GanttColumn[]                  // the list on the left; the titles alone by default
   scale?: GanttScale                       // "day" by default; ctrl+wheel changes it
-  start?: Date; end?: Date                 // the days shown; else those of the tasks
+  start?: Date; end?: Date                 // the days shown, else those of the tasks; on whole units: from the week of start (its day
+                                           // by hours, its month by months) to the end of the month of end (its day, its year), then
+                                           // more until the chart fills its width
   rowHeight?: number                       // 32 by default
   readonly?: boolean
   click?, dblClick?, contextMenu?          // ev.context: the task
@@ -2134,8 +2184,8 @@ interface GanttProps extends Omit<ComponentProps, "content"> {
   scaleChange?: EventCallback<EvGanttScale> // the zoom took another scale
 }
 class Gantt extends Component<GanttProps, GanttEvents> {
-  setTasks(tasks: GanttTask[]): void
-  setScale(scale: GanttScale): void        // its width of a day; the date at the left stays
+  setTasks(tasks: GanttTask[]): void        // the task selected, when not shown any more: none, without selectionChange
+  setScale(scale: GanttScale): void        // its width of a day; the date at the left stays, unless the end of the props comes before the right of the view
   getScale(): GanttScale
   setReadOnly(ro: boolean): void
   selectTask(id: GanttID): void            // without selectionChange; null: none
@@ -2143,9 +2193,10 @@ class Gantt extends Component<GanttProps, GanttEvents> {
   scrollToDate(date: Date): void           // in the middle of the chart
 }
 // the pointer: moves a bar, stretches it by its ends, its progress by the mark under it (by the hour in "hour", else by the day)
-// ctrl+wheel on the chart: zoom, the day under the pointer stays; the scale follows the width of a day
+// ctrl+wheel on the chart: zoom, the day under the pointer stays (the first day of the chart stays at the left, the end of the props at the right); the scale follows the width of a day
 // keys: up, down, home, end select; right opens a group, left closes it or goes to its group
 // readonly: no bar moved; disabled (enable(false)): faded as a Box
+// the line of now follows the time (each minute)
 // CSS vars: --gantt-background --gantt-border --gantt-border-focus --gantt-header-background --gantt-header-color
 //           --gantt-line-color --gantt-major-line-color --gantt-weekend-background --gantt-today-color
 //           --gantt-row-background-sel --gantt-row-color-sel --gantt-lane-background-sel --gantt-icon-color
@@ -2211,7 +2262,7 @@ class Planner extends Component<PlannerProps, PlannerEvents> {
   setView(view: PlannerView): void; getView(): PlannerView
   setDate(date: Date): void; getDate(): Date
   next(): void; prev(): void               // the day, the week, the month after or before
-  getRange(): { start: Date, end: Date }   // the first and the last day shown; in the month, its days
+  getRange(): { start: Date, end: Date }   // at midnight: the day; its whole week (monday to sunday, its days off too, even hidden); the days of its month
   setBand(band: boolean): void; setShowOffDays(show: boolean): void; setShowOffHours(show: boolean): void
   setShowSubGrid(show: boolean): void; setStep(step: number): void; setReadOnly(ro: boolean): void
   selectEvent(id: PlannerID): void         // without selectionChange; null: none

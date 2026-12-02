@@ -25,33 +25,31 @@ import "./breadcrumb.scss"
 /**
  * Breadcrumb events
  */
-
 interface BreadcrumbEvents extends ComponentEvents {
 	click: EvClick;	// context = item name
 }
 
 /**
- * 
+ * One step of the path.
  */
-
 interface BreadcrumbElement {
-	name?: string;
+	name?: string;						// given to the click: the event context or the callback
 	icon?: string;
-    label: string;
-	click?: ( name: string ) => void;
+	label: string;
+	click?: ( name: string ) => void;	// given: called instead of the `click` event
 }
 
 /**
- * 
+ * Breadcrumbs props
  */
-
 interface BreadcrumbsProps extends BoxProps{
 	items: BreadcrumbElement[];
 	click?: EventCallback<EvClick>;
 }
 
 /**
- * 
+ * A path of buttons, one per step.
+ *
  * @cssvar
  * ```
  * --breadcrumbs-background
@@ -60,10 +58,12 @@ interface BreadcrumbsProps extends BoxProps{
  * --breadcrumbs-active-color
  * ```
  */
-
 export class Breadcrumbs extends HBox<BreadcrumbsProps,BreadcrumbEvents> {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the path with its first steps.
+	 */
 	constructor( props: BreadcrumbsProps ) {
 		super( props );
 
@@ -74,6 +74,9 @@ export class Breadcrumbs extends HBox<BreadcrumbsProps,BreadcrumbEvents> {
 		}
 	}
 
+	/**
+	 * Replaces the steps. A click on one calls its own click, else fires `click` with its name.
+	 */
 	setItems( elements: BreadcrumbElement[ ] ) {
 
 		const items = elements.map( itm => {
@@ -94,4 +97,3 @@ export class Breadcrumbs extends HBox<BreadcrumbsProps,BreadcrumbEvents> {
 		this.setContent( items );
 	}
 }
-

@@ -25,31 +25,38 @@ interface ProgressProps extends ComponentProps {
 }
 
 /**
+ * A bar that fills by its value, from min to max.
+ *
  * @cssvar
  * ```
  * --progress-background
  * --progress-color
  * ```
  */
-
 export class Progress extends Component<ProgressProps> {
 	static classPrefix = "x4";
 
-	private _bar: Component;
+	#bar: Component;	// the filled part, its width in percent
 
+	/**
+	 * Builds the bar at props.value.
+	 */
 	constructor( props: ProgressProps ) {
 		super( props );
 
-		this.setContent( this._bar=new Component( { cls: "bar" } ) );
+		this.setContent( this.#bar=new Component( { cls: "bar" } ) );
 		this.setValue( props.value );
 	}
 
+	/**
+	 * Sets the width of the bar by the value; a value out of min..max is not clamped.
+	 */
 	setValue( value: number ) {
 		const min = this.props.min ?? 0;
 		const max = this.props.max ?? 100;
 
 		// where the value is between the two: min is 0%, max is 100%
 		const perc = (value-min) / (max-min) * 100;
-		this._bar.setStyleValue( "width", perc+"%" );
+		this.#bar.setStyleValue( "width", perc+"%" );
 	}
 }

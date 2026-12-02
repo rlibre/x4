@@ -28,19 +28,18 @@ import { TextEdit, TextEditBase } from '../textedit/textedit';
 import "./autocomplete.module.scss"
 
 /**
- * fired when suggestions are needed for a text
- * setItems can be called later (async), late answers are ignored
+ * Fired when suggestions are needed for a text.
+ * setItems can be called later (async), late answers are ignored.
  */
-
 export interface EvSearch extends ComponentEvent {
-	text: string;
-	setItems: ( items: ListItem[] ) => void;
+	text: string;								// the text to search
+	setItems: ( items: ListItem[] ) => void;	// gives the suggestions; none: the list closes
 }
 
 /**
- * fired when the value is validated
+ * Fired when the value validated changes: an item picked, or the text typed when the field is
+ * left.
  */
-
 export interface EvAutoCompleteChange extends EvChange {
 	item: ListItem;		// picked item, null for a free text
 }
@@ -51,8 +50,8 @@ interface AutoCompleteEvents extends ComponentEvents {
 }
 
 export interface AutoCompleteProps extends Omit<TextInputProps,"type"|"change">, TextEditBase {
-	search: EventCallback<EvSearch>;
-	change?: EventCallback<EvAutoCompleteChange>;
+	search: EventCallback<EvSearch>;					// asked for the suggestions of a text
+	change?: EventCallback<EvAutoCompleteChange>;		// the value validated changed
 
 	/** only a picked item (or nothing) is accepted, default false: free text is kept */
 	strict?: boolean;
@@ -70,7 +69,9 @@ export interface AutoCompleteProps extends Omit<TextInputProps,"type"|"change">,
 	renderer?: ( item: ListItem ) => Component;
 }
 
-// suggestion as: id + text
+/**
+ * Draws a suggestion as its id, then its text.
+ */
 const render_id_item = ( item: ListItem ) => {
 	return new HBox( {
 		cls: item.cls,
@@ -99,160 +100,174 @@ const render_id_item = ( item: ListItem ) => {
  *   change: ( ev ) => console.log( ev.value, ev.item ),
  * })
  */
-
 export class AutoComplete extends TextEdit<AutoCompleteEvents> {
 	static classPrefix = "x4";
 
-	private _popup: DropdownList;
+	#popup: DropdownList;	// the list of the suggestions
 
-	private _strict: boolean;
-	private _by_id: boolean;
-	private _delay: number;
-	private _min_chars: number;
+	#strict: boolean;		// only a picked item (or nothing) is accepted
+	#by_id: boolean;		// a picked item writes its id in the field, not its text
+	#delay: number;			// between the last key and the search, in ms
+	#min_chars: number;		// the length of text that starts a search
 
-	private _text: string;		// last validated text
-	private _item: ListItem;	// last picked item (null: free text)
-	private _seq: number;		// search sequence, to ignore late answers
-	private _count: number;		// number of suggestions
+	#text: string;		// last validated text
+	#item: ListItem;	// last picked item (null: free text)
+	#seq: number;		// search sequence, to ignore late answers
+	#count: number;		// number of suggestions in the list; 0: none, or they were for another text
 
+	/**
+	 * Builds the field and its list of suggestions, empty.
+	 */
 	constructor( props: AutoCompleteProps ) {
 		// the change of the input (each key) starts the search, our change event is fired on validation
-		super( { ...props, type: "text", change: ( ) => this._on_input( ) } );
+		super( { ...props, type: "text", change: ( ) => this.#on_input( ) } );
 
-		this._strict = !!props.strict;
-		this._by_id = props.itemValue=="id";
-		this._delay = props.delay ?? 250;
-		this._min_chars = props.minChars ?? 1;
+		// the options, and nothing validated but the text given
+		this.#strict = !!props.strict;
+		this.#by_id = props.itemValue=="id";
+		this.#delay = props.delay ?? 250;
+		this.#min_chars = props.minChars ?? 1;
 
-		this._text = this.getInput( ).getValue( );
-		this._item = null;
-		this._seq = 0;
-		this._count = 0;
+		this.#text = this.getInput( ).getValue( );
+		this.#item = null;
+		this.#seq = 0;
+		this.#count = 0;
 
+		// props.change and props.search listen to the events of the control
 		this.mapPropEvents( props, 'change', 'search' );
 
-		this._popup = new DropdownList( {
+		// the list draws the items by props.renderer, else as id and text with itemValue "id";
+		// a click on an item picks it
+		this.#popup = new DropdownList( {
 			cls: "autocomplete",
 			items: [],
-			renderer: props.renderer ?? ( this._by_id ? render_id_item : undefined )
+			renderer: props.renderer ?? ( this.#by_id ? render_id_item : undefined )
 		} );
 
-		this._popup.on( "click", ( ev ) => {
-			const item = this._popup.getList( ).getItem( ev.context as ListboxID );
+		this.#popup.on( "click", ( ev ) => {
+			const item = this.#popup.getList( ).getItem( ev.context as ListboxID );
 			if( item ) {
-				this._pick( item );
+				this.#pick( item );
 			}
 		});
 
-		this.getInput( ).addDOMEvent( "keydown", ( ev ) => this._on_key( ev ) );
+		// the keys of the list, and the validation when the focus leaves the field
+		this.getInput( ).addDOMEvent( "keydown", ( ev ) => this.#on_key( ev ) );
 
-		this.addDOMEvent( "focusout", ( ev ) => this._on_focusout( ev ) );
+		this.addDOMEvent( "focusout", ( ev ) => this.#on_focusout( ev ) );
 	}
 
 	/**
-	 *
+	 * The user changed the text: a search after the delay, or the list closed when the text is
+	 * too short.
 	 */
-
-	private _on_input( ) {
+	#on_input( ) {
 		const text = this.getInput( ).getValue( );
 
 		// pending answers are obsolete
-		this._seq++;
+		this.#seq++;
 
-		if( text.length<this._min_chars ) {
+		if( text.length<this.#min_chars ) {
 			this.clearTimeout( "search" );
-			this._popup.show( false );
+			this.#popup.show( false );
 
 			// the suggestions were for another text: ↓ asks for new ones
-			this._count = 0;
+			this.#count = 0;
 			return;
 		}
 
-		this.setTimeout( "search", this._delay, ( ) => this._search( text ) );
+		// a new key restarts the delay
+		this.setTimeout( "search", this.#delay, ( ) => this.#search( text ) );
 	}
 
 	/**
-	 *
+	 * Fires search for text; only the answer to the last search is shown.
 	 */
-
-	private _search( text: string ) {
-		const seq = ++this._seq;
+	#search( text: string ) {
+		const seq = ++this.#seq;
 
 		const setItems = ( items: ListItem[] ) => {
 			// a newer search was started (or the field was left)
-			if( seq!=this._seq ) {
+			if( seq!=this.#seq ) {
 				return;
 			}
 
-			this._setItems( items ?? [] );
+			this.#setItems( items ?? [] );
 		}
 
 		this.fire( "search", { text, setItems } );
 	}
 
-	private _setItems( items: ListItem[] ) {
-		const list = this._popup.getList( );
+	/**
+	 * Puts the suggestions found in the list, and opens it; no suggestion closes it.
+	 */
+	#setItems( items: ListItem[] ) {
+		// the selection of the list is cleared with its items
+		const list = this.#popup.getList( );
 		list.setItems( items );
-		this._count = items.length;
+		this.#count = items.length;
 
 		if( !items.length ) {
-			this._popup.show( false );
+			this.#popup.show( false );
 			return;
 		}
 
 		this.showDropDown( );
 
 		// strict: Enter picks the first suggestion
-		if( this._strict ) {
+		if( this.#strict ) {
 			list.navigate( kbNav.first );
 		}
 	}
 
 	/**
-	 *
+	 * The keys of the list: ↑ ↓ open it or choose in it, Enter picks, Escape closes. A key
+	 * used is not passed on.
 	 */
-
-	private _on_key( ev: KeyboardEvent ) {
-		const list = this._popup.getList( );
-		const open = this._popup.isOpen( );
+	#on_key( ev: KeyboardEvent ) {
+		const list = this.#popup.getList( );
+		const open = this.#popup.isOpen( );
 
 		switch( ev.key ) {
+			// open: choose; closed: the suggestions found last, or else a search of the text
 			case "ArrowUp":
 			case "ArrowDown": {
 				if( open ) {
 					list.navigate( ev.key=="ArrowDown" ? kbNav.next : kbNav.prev );
 				}
-				else if( this._count ) {
+				else if( this.#count ) {
 					this.showDropDown( );
 				}
 				else {
 					this.clearTimeout( "search" );
-					this._search( this.getInput( ).getValue( ) );
+					this.#search( this.getInput( ).getValue( ) );
 				}
 
 				break;
 			}
 
+			// the item chosen in the open list
 			case "Enter": {
 				const [sel] = open ? list.getSelection( ) : [];
 				const item = sel!==undefined ? list.getItem( sel ) : null;
 
 				if( !item ) {
 					// nothing to pick: the key is not for us
-					this._popup.show( false );
+					this.#popup.show( false );
 					return;
 				}
 
-				this._pick( item );
+				this.#pick( item );
 				break;
 			}
 
+			// closes the list; closed, the key is not for us
 			case "Escape": {
 				if( !open ) {
 					return;
 				}
 
-				this._popup.show( false );
+				this.#popup.show( false );
 				break;
 			}
 
@@ -261,61 +276,70 @@ export class AutoComplete extends TextEdit<AutoCompleteEvents> {
 			}
 		}
 
+		// the key was used here
 		ev.preventDefault( );
 		ev.stopPropagation( );
 	}
 
 	/**
-	 *
+	 * The focus left the control: the list closes, the text typed is validated (strict: put back
+	 * to the last value validated, unless emptied).
 	 */
-
-	private _on_focusout( ev: FocusEvent ) {
+	#on_focusout( ev: FocusEvent ) {
 		// focus is moving inside the control
 		const to = ev.relatedTarget as Node;
 		if( to && this.contains( to ) ) {
 			return;
 		}
 
+		// no search any more, even an answer on its way
 		this.clearTimeout( "search" );
-		this._seq++;
-		this._popup.show( false );
+		this.#seq++;
+		this.#popup.show( false );
 
+		// the text validated already: nothing changes
 		const input = this.getInput( );
 		const text = input.getValue( );
-		if( text===this._text ) {
+		if( text===this.#text ) {
 			return;
 		}
 
 		// strict: back to the last validated value (but the field can be emptied)
-		if( this._strict && text!=="" ) {
-			input.setValue( this._text );
+		if( this.#strict && text!=="" ) {
+			input.setValue( this.#text );
 			return;
 		}
 
-		this._commit( text, null );
+		// a free text (or the field emptied)
+		this.#commit( text, null );
 	}
 
 	/**
-	 * an item was choosen in the suggestions
+	 * An item was chosen in the suggestions: its text (or id) goes in the field, the list
+	 * closes, and the value is validated.
 	 */
+	#pick( item: ListItem ) {
+		const text = ( this.#by_id ? item.id : item.text ) + "";
 
-	private _pick( item: ListItem ) {
-		const text = ( this._by_id ? item.id : item.text ) + "";
-
+		// no search any more, even an answer on its way
 		this.clearTimeout( "search" );
-		this._seq++;
+		this.#seq++;
 
 		this.getInput( ).setValue( text );
-		this._popup.show( false );
+		this.#popup.show( false );
 
-		this._commit( text, item );
+		this.#commit( text, item );
 	}
 
-	private _commit( text: string, item: ListItem ) {
-		const changed = text!==this._text || item?.id!==this._item?.id;
+	/**
+	 * Keeps text and item (null: a free text) as the value validated; fires change when one of
+	 * them differs from the last one.
+	 */
+	#commit( text: string, item: ListItem ) {
+		const changed = text!==this.#text || item?.id!==this.#item?.id;
 
-		this._text = text;
-		this._item = item;
+		this.#text = text;
+		this.#item = item;
 
 		if( changed ) {
 			this.fire( "change", { value: text, item } );
@@ -323,46 +347,44 @@ export class AutoComplete extends TextEdit<AutoCompleteEvents> {
 	}
 
 	/**
-	 *
+	 * Opens the list under the field, at least as wide; nothing when disabled or already open.
 	 */
-
 	showDropDown( ) {
-		if( this.isDisabled() || this._popup.isOpen( ) ) {
+		if( this.isDisabled() || this.#popup.isOpen( ) ) {
 			return;
 		}
 
+		// under the edit box (not the label), 6 px below it
 		const rc = ( this.query( ":scope > #edit" ) ?? this ).getBoundingRect( );
-		this._popup.setStyleValue( "minWidth", rc.width+"px" );
-		this._popup.displayNear( rc, "top left", "bottom left", {x:0,y:6} );
+		this.#popup.setStyleValue( "minWidth", rc.width+"px" );
+		this.#popup.displayNear( rc, "top left", "bottom left", {x:0,y:6} );
 	}
 
 	/**
-	 * change the text of the field (no item is selected, no event)
+	 * Changes the text of the field, validated as a free text: no item is selected, no event.
 	 */
-
 	override setValue( value: string ) {
 		super.setValue( value );
 
-		this._text = this.getInput( ).getValue( );
-		this._item = null;
+		this.#text = this.getInput( ).getValue( );
+		this.#item = null;
 	}
 
 	/**
-	 * select an item as if it was picked in the suggestions (no event)
+	 * Selects an item as if it was picked in the suggestions (no event).
 	 */
-
 	setSelection( item: ListItem ) {
-		super.setValue( ( this._by_id ? item.id : item.text ) + "" );
+		super.setValue( ( this.#by_id ? item.id : item.text ) + "" );
 
-		this._text = this.getInput( ).getValue( );
-		this._item = item;
+		this.#text = this.getInput( ).getValue( );
+		this.#item = item;
 	}
 
 	/**
-	 * @returns the id of the picked item, undefined if the text does not come from the suggestions
+	 * The id of the item picked; undefined when the text does not come from the suggestions (a
+	 * free text, or a text typed since).
 	 */
-
 	getSelection( ): ListboxID {
-		return this.getInput( ).getValue( )===this._text ? this._item?.id : undefined;
+		return this.getInput( ).getValue( )===this.#text ? this.#item?.id : undefined;
 	}
 }

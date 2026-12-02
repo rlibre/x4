@@ -1,3 +1,21 @@
+/**
+ *  ___  ___ __
+ *  \  \/  /  / _
+ *   \    /  /_| |_
+ *   /    \____   _|
+ *  /__/\__\   |_|
+ *
+ * @file header.ts
+ * @author Etienne Cochard
+ *
+ * @copyright (c) 2026 R-libre ingenierie
+ *
+ * Use of this source code is governed by an MIT-style license
+ * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
+ **/
+
+// Header: a header of resizable columns; their widths go in --{name}-width.
+
 import { getScrollbarSize } from '../../core/core_tools';
 import { Component, ComponentProps } from '../../core/component';
 import { HBox } from '../boxes/boxes';
@@ -7,26 +25,27 @@ import { CSizer } from '../sizers/sizer';
 import "./header.module.scss"
 
 interface HeaderItem {
-	name?: string;	// default to ref-cx
+	name?: string;	// names the variable --{name}-width; default ref-c1, ref-c2... by position (written into the item)
 	title: string;
 	iconId?: string;
-	width?: number;	// <0 for flex
+	width?: number;	// px; <0: a flex weight of -width; 0 or none: the width of its title
 }
 
 interface HeaderProps extends Omit<ComponentProps,"content"> {
 	items: HeaderItem[]
-	target?: Component;	// target element to set header col variable width var( --{name}-width ) parent element if not set
+	target?: Component;	// gets the variables --{name}-width; default: the parent of the header
 }
 
-const CELL_MW = 8;
-const MAX_COLS = 10;	// columns with a default name (ref-c1...ref-c10) handled by the listbox css
+const CELL_MW = 8;		// minimum width of a column, px
+const MAX_COLS = 10;	// the x4 css gives a width to the default names ref-c1 to ref-c10 only
 
 /**
- * by default when a header item is resized, the 'target' style '--{name}-width' is updated
+ * A row of column titles, resized with the mouse. The width of each column goes in the
+ * style variable '--{name}-width' of the 'target' (default: the parent of the header).
  *
- * a Listbox handles 10 columns at most: the width of its cells is given by the
- * css classes ref-c1 to ref-c10 (text of the item, then sub_cols).
- * above, give a name to the header item and handle '--{name}-width' in your own css.
+ * An item without a name is named ref-c1, ref-c2...: the x4 css gives a width to the
+ * classes ref-c1 to ref-c10 only. Beyond, give a name to the header item and handle
+ * '--{name}-width' in your own css.
  *
  * @cssvar
  * ```
@@ -35,29 +54,34 @@ const MAX_COLS = 10;	// columns with a default name (ref-c1...ref-c10) handled b
  * --header-color
  * ```
  */
-
 export class Header extends HBox<HeaderProps> {
 	static classPrefix = "x4";
 
-	private _els: Component[];
-	private _vwp: Component;
+	#els: Component[];	// the cells, one per item, in order
+	#vwp: Component;	// the row of the cells, as wide as their sum
 
+	/**
+	 * Builds a cell with its sizer for each item, and sizes them once in the document.
+	 */
 	constructor( props: HeaderProps ) {
 		super( props );
 
+		// beyond MAX_COLS, a default name gets no width from the x4 css
 		if( props.items?.some( ( x, index ) => !x.name && index>=MAX_COLS ) ) {
 			console.warn( `Header: ${props.items.length} columns, only the first ${MAX_COLS} get a width in a Listbox (ref-c1 to ref-c${MAX_COLS}).` );
 		}
 
-		this._els = props.items?.map( (x,index) => {
+		this.#els = props.items?.map( (x,index) => {
 
+			// the default name, by position
 			if( !x.name ) {
 				x.name = `ref-c${index+1}`;
 			}
 
 			const cell = new Label( { cls: "cell", text: x.title, icon: x.iconId } );
 			const sizer = new CSizer( "right" );
-			
+
+			// its start width: fixed, flex, or 0 to be measured on the first sizing
 			if( x.width>0 ) {
 				cell.setStyleValue( "width", x.width+'px' );
 				cell.setInternalData( "width", x.width );
@@ -69,9 +93,10 @@ export class Header extends HBox<HeaderProps> {
 				cell.setInternalData( "width", 0 );
 			}
 
+			// a double click on the sizer makes the column flex, weight 1
 			sizer.addDOMEvent( "dblclick", ( e: MouseEvent ) => {
 				cell.setInternalData( "flex", 1 );
-				this._calc_sizes( );
+				this.#calc_sizes( );
 			})
 
 			let resized = false;
@@ -81,7 +106,7 @@ export class Header extends HBox<HeaderProps> {
 				// of the resized cell moves, and the sizer (which measures from it) runs away
 				resized = false;
 
-				this._els.forEach( c => {
+				this.#els.forEach( c => {
 					const flex = c.getInternalData( "flex" );
 					if( flex ) {
 						c.setInternalData( "saved-flex", flex );
@@ -91,8 +116,9 @@ export class Header extends HBox<HeaderProps> {
 				});
 			} );
 
+			// at the end of the drag, the frozen columns flex again
 			sizer.on( "stop", ( ) => {
-				this._els.forEach( c => {
+				this.#els.forEach( c => {
 					const flex = c.getInternalData( "saved-flex" );
 					if( flex ) {
 						c.setInternalData( "saved-flex", 0 );
@@ -104,37 +130,44 @@ export class Header extends HBox<HeaderProps> {
 					}
 				});
 
-				this._calc_sizes( );
+				this.#calc_sizes( );
 			} );
 
+			// during the drag, the column gets a fixed width, CELL_MW at least
 			sizer.on( "resize", ( ev ) => {
-				//cell.setStyleValue( "flexGrow", "0" );
 				resized = true;
 				const sze = ev.size<CELL_MW ? CELL_MW : ev.size;
 				cell.setInternalData("flex",0);
 				cell.setInternalData("width",sze);
-				this._calc_sizes( );
+				this.#calc_sizes( );
 			});
 
+			// the cell keeps its item, for the name of its variable
 			cell.appendContent( sizer );
 			cell.setInternalData( "data", x );
 
 			return cell;
 		});
 
-		this.addDOMEvent( "resized", ( ) => this._on_resize() );
-		this.addDOMEvent( "created", ( ) => this._calc_sizes( ) );
+		// sized once in the document, then on each resize of the header
+		this.addDOMEvent( "resized", ( ) => this.#on_resize() );
+		this.addDOMEvent( "created", ( ) => this.#calc_sizes( ) );
 
-		this._vwp = new HBox( { content: this._els } );
-		this.setContent(  this._vwp );
+		this.#vwp = new HBox( { content: this.#els } );
+		this.setContent(  this.#vwp );
 	}
 
-	private _calc_sizes( ) {
+	/**
+	 * Gives each column its width: the fixed ones keep theirs, the flex ones share the rest of
+	 * the header by weight (minus a scrollbar width). Writes each width in '--{name}-width'.
+	 */
+	#calc_sizes( ) {
 
+		// the sum of the flex weights and of the fixed widths; a width 0 is measured once
 		let count = 0;
 		let filled = 0;
 
-		this._els.forEach( c => {
+		this.#els.forEach( c => {
 			const flex = c.getInternalData( "flex" );
 			if( flex ) {
 				count += flex;
@@ -151,19 +184,16 @@ export class Header extends HBox<HeaderProps> {
 			}
 		} );
 
+		// the space left to the flex columns: the inner width, minus a scrollbar, minus the fixed ones
 		const rc = this.getBoundingRect( );
-        const cs = this.getComputedStyle( );
-		
+		const cs = this.getComputedStyle( );
+
 		let   rest = (rc.width-filled-getScrollbarSize()) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
 		const unit = Math.ceil( rest/count );
 
-		//console.log( "filled", filled );
-		//console.log( "count", count );
-		//console.log( "rest", rest );
-		//console.log( "unit", unit );
-		
+		// each column its width, CELL_MW at least; a flex one never takes more than what is left
 		let fullw = 0;
-		this._els.forEach( c => {
+		this.#els.forEach( c => {
 			let width = 0;
 
 			const flex = c.getInternalData( "flex" );
@@ -181,6 +211,7 @@ export class Header extends HBox<HeaderProps> {
 
 			c.setWidth( width );
 
+			// its variable, on the target or else on the parent of the header
 			const item = c.getInternalData<HeaderItem>( 'data' );
 
 			if( !this.props.target ) {
@@ -193,12 +224,15 @@ export class Header extends HBox<HeaderProps> {
 			fullw += width;
 		} );
 
-		this._vwp.setWidth( fullw );
+		// the row as wide as all its columns
+		this.#vwp.setWidth( fullw );
 	}
 
-	private _on_resize( ) {
-		this._calc_sizes( );
+	/**
+	 * Sizes the columns again when the header is resized.
+	 */
+	#on_resize( ) {
+		this.#calc_sizes( );
 	}
-
 
 }

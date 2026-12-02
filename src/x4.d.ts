@@ -5,7 +5,7 @@
  *   /    \____   _|
  *  /__/\__\   |_|
  *
- * @file x4.ts
+ * @file x4.d.ts
  * @author Etienne Cochard
  *
  * @copyright (c) 2026 R-libre ingenierie

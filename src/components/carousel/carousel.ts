@@ -60,6 +60,7 @@ export interface CarouselProps extends Omit<ComponentProps,"content"> {
 	change?: EventCallback<EvChange>;
 }
 
+// the icons of the arrows previous and next
 const icon_prev = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M11.21 2.5L5.71 8L11.21 13.5L10.5 14.21L4.29 8L10.5 1.79Z"/></svg>`;
 const icon_next = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M5.5 1.79L11.71 8L5.5 14.21L4.79 13.5L10.29 8L4.79 2.5Z"/></svg>`;
 
@@ -87,147 +88,194 @@ const icon_next = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><
  * --carousel-disabled-filter
  * ```
  */
-
 export class Carousel extends Component<CarouselProps,CarouselEvents> {
 	static classPrefix = "x4";
 
-	private _index = 0;
-	private _slides: Component[] = [];
-	private _images = new Map<number, { image: Image, src: string }>( );	// slides that are images, not loaded yet
+	#index = 0;					// the place shown: the index of the first slide seen
+	#slides: Component[] = [];	// the slides, each in its frame
+	#images = new Map<number, { image: Image, src: string }>( );	// slides that are images, not loaded yet, by index
 
-	private _viewport: Component;
-	private _track: Component;
-	private _prev: Button;
-	private _next: Button;
-	private _dots: HBox;
+	#viewport: Component;	// the window on the track; takes the swipes
+	#track: Component;		// the row of the slides, moved by --carousel-index
+	#prev: Button;			// the arrow to the place before
+	#next: Button;			// the arrow to the next place
+	#dots: HBox;			// a dot for each place
 
-	// swipe: where it started; dragging once it moved more than a click
-	private _swipe: { id: number, x: number, y: number, dragging: boolean } = null;
+	#swipe: { id: number, x: number, y: number, dragging: boolean } = null;	// the pointer and where it went down; dragging: it moved more than a click; null: no swipe
 
-	// autoplay: paused while the pointer is over it, the focus in it, or a swipe
-	private _hover = false;
-	private _focus = false;
+	#hover = false;		// the pointer is over it: the autoplay waits
+	#focus = false;		// the focus is in it: the autoplay waits
 
+	/**
+	 * Builds the viewport with its track and arrows, the dots, and shows the slides of props at
+	 * props.index.
+	 */
 	constructor( props: CarouselProps ) {
 		super( props );
 
 		this.mapPropEvents( props, "change" );
 
+		// the track of the slides in a viewport, with the arrows; the dots under it
 		this.setContent( [
-			this._viewport = new Component( { cls: "viewport", content: [
-				this._track = new Component( { cls: "track" } ),
-				this._prev = new Button( { cls: "arrow prev", icon: icon_prev, tabindex: false, attrs: { "aria-label": _tr.global.carousel.prev }, click: ( ) => this._go( this._index-1 ) } ),
-				this._next = new Button( { cls: "arrow next", icon: icon_next, tabindex: false, attrs: { "aria-label": _tr.global.carousel.next }, click: ( ) => this._go( this._index+1 ) } ),
+			this.#viewport = new Component( { cls: "viewport", content: [
+				this.#track = new Component( { cls: "track" } ),
+				this.#prev = new Button( { cls: "arrow prev", icon: icon_prev, tabindex: false, attrs: { "aria-label": _tr.global.carousel.prev }, click: ( ) => this.#go( this.#index-1 ) } ),
+				this.#next = new Button( { cls: "arrow next", icon: icon_next, tabindex: false, attrs: { "aria-label": _tr.global.carousel.next }, click: ( ) => this.#go( this.#index+1 ) } ),
 			] } ),
-			this._dots = new HBox( { cls: "dots" } ),
+			this.#dots = new HBox( { cls: "dots" } ),
 		] );
 
+		// focusable (for the keys), and read as a carousel
 		this.setAttribute( "tabindex", 0 );
 		this.setAttribute( "role", "region" );
 		this.setAria( "aria-roledescription", _tr.global.carousel.carousel );
 
-		this._viewport.setDOMEvents( {
-			pointerdown: ( ev ) => this._on_pointerdown( ev ),
-			pointermove: ( ev ) => this._on_pointermove( ev ),
-			pointerup: ( ev ) => this._on_pointerup( ev ),
-			pointercancel: ( ev ) => this._on_pointerup( ev ),
+		// the swipe on the viewport
+		this.#viewport.setDOMEvents( {
+			pointerdown: ( ev ) => this.#on_pointerdown( ev ),
+			pointermove: ( ev ) => this.#on_pointermove( ev ),
+			pointerup: ( ev ) => this.#on_pointerup( ev ),
+			pointercancel: ( ev ) => this.#on_pointerup( ev ),
 			// an image dragged by the browser would take the swipe
 			dragstart: ( ev ) => ev.preventDefault( ),
 		} );
 
+		// the keys; the pointer over it and the focus in it pause the autoplay
 		this.setDOMEvents( {
-			keydown: ( ev ) => this._on_key( ev ),
-			pointerenter: ( ) => { this._hover = true; },
-			pointerleave: ( ) => { this._hover = false; },
-			focusin: ( ) => { this._focus = true; },
-			focusout: ( ) => { this._focus = false; },
+			keydown: ( ev ) => this.#on_key( ev ),
+			pointerenter: ( ) => {
+				this.#hover = true;
+			},
+			pointerleave: ( ) => {
+				this.#hover = false;
+			},
+			focusin: ( ) => {
+				this.#focus = true;
+			},
+			focusout: ( ) => {
+				this.#focus = false;
+			},
 			// the timers of a component are not stopped when it leaves the page
-			created: ( ) => this._autoplay( ),
+			created: ( ) => this.#autoplay( ),
 			removed: ( ) => this.clearTimeouts( ),
 		} );
 
+		// the slides, at the place given
 		this.setItems( props.items ?? [], props.index ?? 0 );
 	}
 
-	private _perView( ) { return Math.max( 1, Math.round( this.props.perView ?? 1 ) ); }
+	/**
+	 * The number of slides seen side by side: perView rounded, 1 at least.
+	 */
+	#perView( ) {
+		return Math.max( 1, Math.round( this.props.perView ?? 1 ) );
+	}
 
-	// the last place: the last slides fill the view
-	private _maxIndex( ) { return Math.max( 0, this._slides.length - this._perView( ) ); }
+	/**
+	 * The last place: the last slides fill the view; 0 when they all fit.
+	 */
+	#maxIndex( ) {
+		return Math.max( 0, this.#slides.length - this.#perView( ) );
+	}
 
-	private _loops( ) { return !!this.props.loop || !!this.props.autoplay; }
+	/**
+	 * True when the ends join: loop, or an autoplay.
+	 */
+	#loops( ) {
+		return !!this.props.loop || !!this.props.autoplay;
+	}
 
-	// :: places ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### places ###################################################################
 
-	// beyond the ends, the other end when it loops; notify: the user (arrows, dots, swipe, keys), not the code
-	private _go( index: number, notify = true ) {
-		const max = this._maxIndex( );
+	/**
+	 * Goes to a place and starts the autoplay time again; beyond the ends, the other end when it
+	 * loops, else the end. notify: fires change if the place changed (a move of the user, not of
+	 * the code).
+	 */
+	#go( index: number, notify = true ) {
+		const max = this.#maxIndex( );
 
-		if( this._loops( ) ) {
+		// past an end: the other end when it loops; otherwise #show keeps the end
+		if( this.#loops( ) ) {
 			index = index>max ? 0 : ( index<0 ? max : index );
 		}
 
-		// a move of the user starts the time of the autoplay again
-		this._autoplay( );
+		// a move starts the time of the autoplay again
+		this.#autoplay( );
 
-		if( this._show( index ) && notify ) {
-			this.fire( "change", { value: this._index } );
+		// the change is told only when the place moved
+		if( this.#show( index ) && notify ) {
+			this.fire( "change", { value: this.#index } );
 		}
 	}
 
-	// true when the place changed
-	private _show( index: number ) {
-		index = clamp( index, 0, this._maxIndex( ) );
-		const changed = index!=this._index;
+	/**
+	 * Shows a place, kept in the bounds, without event: slides, images, dots and arrows.
+	 * @returns true when the place changed.
+	 */
+	#show( index: number ) {
+		// the track moves by the css variable
+		index = clamp( index, 0, this.#maxIndex( ) );
+		const changed = index!=this.#index;
 
-		this._index = index;
+		this.#index = index;
 		this.setStyleVariable( "--carousel-index", index+"" );
 
 		// the images of the slides seen, and of their neighbours: ready for the next move
-		const pv = this._perView( );
-		this._load( index-1, index+pv );
+		const pv = this.#perView( );
+		this.#load( index-1, index+pv );
 
 		// the slides out of the view: no focus, no reader
-		this._slides.forEach( ( s, i ) => {
+		this.#slides.forEach( ( s, i ) => {
 			const seen = i>=index && i<index+pv;
 			s.setAttribute( "inert", !seen );
 			s.setAria( "aria-hidden", !seen );
 		} );
 
-		this._dots.enumChildComponents( false ).forEach( ( d, i ) => {
+		// the dot of the place is the selected one
+		this.#dots.enumChildComponents( false ).forEach( ( d, i ) => {
 			d.setClass( "selected", i==index );
 			d.setAria( "aria-current", i==index );
 		} );
 
-		const loops = this._loops( );
-		this._prev.enable( loops || index>0 );
-		this._next.enable( loops || index<this._maxIndex( ) );
+		// an arrow is disabled at its end, unless it loops
+		const loops = this.#loops( );
+		this.#prev.enable( loops || index>0 );
+		this.#next.enable( loops || index<this.#maxIndex( ) );
 
 		return changed;
 	}
 
-	private _load( from: number, to: number ) {
-		const n = this._slides.length;
+	/**
+	 * Loads the images of the slides from to to (included) that are not loaded yet.
+	 */
+	#load( from: number, to: number ) {
+		const n = this.#slides.length;
 		if( !n ) {
 			return;
 		}
 
 		for( let i=from; i<=to; i++ ) {
-			// the neighbours of the ends, when it loops
+			// beyond an end, the slide of the other end, loop or not: the neighbours of the ends
 			const k = ( ( i % n ) + n ) % n;
-			const img = this._images.get( k );
+			const img = this.#images.get( k );
 			if( img ) {
 				img.image.setImage( img.src );
-				this._images.delete( k );
+				this.#images.delete( k );
 			}
 		}
 	}
 
-	private _buildSlide( item: CarouselItem ) {
+	/**
+	 * A component is the slide as it is; an image gives an Image, still empty, its url to load
+	 * later, and the content of the slide (the image and its caption).
+	 */
+	#buildSlide( item: CarouselItem ) {
 		if( item instanceof Component ) {
 			return item;
 		}
 
-		// src given when it comes near the view (_load)
+		// src given when it comes near the view (#load)
 		const image = new Image<ImageProps>( { src: "", alt: item.alt, fit: item.fit ?? "cover" } );
 		const content: Component[] = [ image ];
 
@@ -238,9 +286,13 @@ export class Carousel extends Component<CarouselProps,CarouselEvents> {
 		return { image, src: item.src, content };
 	}
 
-	// :: autoplay ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### autoplay #################################################################
 
-	private _autoplay( ) {
+	/**
+	 * Starts the timer of the autoplay again, when there is one: a place further at each tick,
+	 * the first after the last; fires change.
+	 */
+	#autoplay( ) {
 		const ms = this.props.autoplay;
 		if( !ms ) {
 			return;
@@ -248,29 +300,38 @@ export class Carousel extends Component<CarouselProps,CarouselEvents> {
 
 		// a named timer: starting it again replaces it
 		this.setInterval( "autoplay", ms, ( ) => {
-			if( this._hover || this._focus || this._swipe || document.hidden ) {
+			// paused while the user is on it, or the page is hidden
+			if( this.#hover || this.#focus || this.#swipe || document.hidden ) {
 				return;
 			}
 
-			const index = this._index>=this._maxIndex( ) ? 0 : this._index+1;
-			if( this._show( index ) ) {
-				this.fire( "change", { value: this._index } );
+			// one place further, the first after the last; told like a move of the user
+			const index = this.#index>=this.#maxIndex( ) ? 0 : this.#index+1;
+			if( this.#show( index ) ) {
+				this.fire( "change", { value: this.#index } );
 			}
 		} );
 	}
 
-	// :: swipe :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### swipe ####################################################################
 
-	private _on_pointerdown( ev: PointerEvent ) {
+	/**
+	 * Notes where a swipe may start: main button, not on an arrow.
+	 */
+	#on_pointerdown( ev: PointerEvent ) {
 		if( ev.button!=0 || Component.closest( ev.target as Element, ".arrow" ) ) {
 			return;
 		}
 
-		this._swipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, dragging: false };
+		this.#swipe = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, dragging: false };
 	}
 
-	private _on_pointermove( ev: PointerEvent ) {
-		const sw = this._swipe;
+	/**
+	 * The slides follow the pointer of the swipe, once it moved more than a click, along them.
+	 */
+	#on_pointermove( ev: PointerEvent ) {
+		// only the pointer that went down
+		const sw = this.#swipe;
 		if( !sw || sw.id!=ev.pointerId ) {
 			return;
 		}
@@ -285,32 +346,38 @@ export class Carousel extends Component<CarouselProps,CarouselEvents> {
 
 			// captured: the click at the end goes to the viewport, not to what is in the slide
 			sw.dragging = true;
-			this._viewport.setCapture( ev.pointerId );
+			this.#viewport.setCapture( ev.pointerId );
 			this.addClass( "dragging" );
 		}
 
 		// at an end, it resists
-		const max = this._maxIndex( );
-		if( !this._loops( ) && ( ( this._index==0 && dx>0 ) || ( this._index==max && dx<0 ) ) ) {
+		const max = this.#maxIndex( );
+		if( !this.#loops( ) && ( ( this.#index==0 && dx>0 ) || ( this.#index==max && dx<0 ) ) ) {
 			dx /= 3;
 		}
 
+		// the track is shifted by the css variable, in px
 		this.setStyleVariable( "--carousel-drag", dx+"px" );
 	}
 
-	// far enough (a fifth of a slide): to the next places, as many as the slides it went over
-	private _on_pointerup( ev: PointerEvent ) {
-		const sw = this._swipe;
+	/**
+	 * Ends a swipe (pointerup or pointercancel): far enough (a fifth of a slide), it goes as many
+	 * places as the slides it went over; else the slides go back.
+	 */
+	#on_pointerup( ev: PointerEvent ) {
+		const sw = this.#swipe;
 		if( !sw || sw.id!=ev.pointerId ) {
 			return;
 		}
 
-		this._swipe = null;
+		// the swipe ends; a click did not move anything
+		this.#swipe = null;
 		if( !sw.dragging ) {
 			return;
 		}
 
-		this._viewport.releaseCapture( ev.pointerId );
+		// the slides leave the pointer, back to the place
+		this.#viewport.releaseCapture( ev.pointerId );
 		this.removeClass( "dragging" );
 		this.setStyleVariable( "--carousel-drag", "0px" );
 
@@ -319,44 +386,65 @@ export class Carousel extends Component<CarouselProps,CarouselEvents> {
 			return;
 		}
 
+		// a step: a slide and its gap, in px
 		const dx = ev.clientX - sw.x;
-		const gap = parseFloat( this._track.getComputedStyle( ).columnGap ) || 0;
-		const step = ( this._viewport.getBoundingRect( ).width + gap ) / this._perView( );
+		const gap = parseFloat( this.#track.getComputedStyle( ).columnGap ) || 0;
+		const step = ( this.#viewport.getBoundingRect( ).width + gap ) / this.#perView( );
 
+		// the slides it went over; less than one but more than a fifth: one
 		let n = Math.round( -dx / step );
 		if( n==0 && Math.abs( dx )>step/5 ) {
 			n = dx<0 ? 1 : -1;
 		}
 
 		if( n ) {
-			this._go( this._index + n );
+			this.#go( this.#index + n );
 		}
 	}
 
-	private _on_key( ev: KeyboardEvent ) {
+	/**
+	 * Left and right arrows: the place before or after; Home and End: the ends; fires change.
+	 * Other keys are left to the browser.
+	 */
+	#on_key( ev: KeyboardEvent ) {
 		switch( ev.key ) {
-			case "ArrowLeft": this._go( this._index-1 ); break;
-			case "ArrowRight": this._go( this._index+1 ); break;
-			case "Home": this._go( 0 ); break;
-			case "End": this._go( this._maxIndex( ) ); break;
-			default: return;
+			case "ArrowLeft": {
+				this.#go( this.#index-1 );
+				break;
+			}
+			case "ArrowRight": {
+				this.#go( this.#index+1 );
+				break;
+			}
+			case "Home": {
+				this.#go( 0 );
+				break;
+			}
+			case "End": {
+				this.#go( this.#maxIndex( ) );
+				break;
+			}
+			default: {
+				return;
+			}
 		}
 
 		ev.preventDefault( );
 	}
 
-	// :: api :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### api ######################################################################
 
 	/**
-	 * the slides; index: the place to show (the current one by default)
+	 * Replaces the slides; index: the place to show (the current one by default), kept in the
+	 * bounds. No change event.
 	 */
-
-	setItems( items: CarouselItem[], index = this._index ) {
+	setItems( items: CarouselItem[], index = this.#index ) {
 		const n = items.length;
-		this._images.clear( );
+		this.#images.clear( );
 
-		this._slides = items.map( ( item, i ) => {
-			const built = this._buildSlide( item );
+		// each slide in a frame, read as "n of count"; an image is loaded when it comes near the view
+		this.#slides = items.map( ( item, i ) => {
+			const built = this.#buildSlide( item );
 			let s: Component;
 
 			if( built instanceof Component ) {
@@ -364,7 +452,7 @@ export class Carousel extends Component<CarouselProps,CarouselEvents> {
 			}
 			else {
 				s = new Component( { cls: "slide image", content: built.content } );
-				this._images.set( i, { image: built.image, src: built.src } );
+				this.#images.set( i, { image: built.image, src: built.src } );
 			}
 
 			s.setAttribute( "role", "group" );
@@ -373,51 +461,63 @@ export class Carousel extends Component<CarouselProps,CarouselEvents> {
 			return s;
 		} );
 
-		this._track.setContent( this._slides );
-		this.setStyleVariable( "--carousel-per-view", this._perView( )+"" );
+		// in the track, perView of them seen at once
+		this.#track.setContent( this.#slides );
+		this.setStyleVariable( "--carousel-per-view", this.#perView( )+"" );
 
 		// a dot for each place
-		const places = this._maxIndex( ) + 1;
-		this._dots.setContent( Array.from( { length: places }, ( _, i ) => new Component( {
+		const places = this.#maxIndex( ) + 1;
+		this.#dots.setContent( Array.from( { length: places }, ( _, i ) => new Component( {
 			tag: "button", cls: "dot",
 			attrs: { type: "button", tabindex: -1, "aria-label": sprintf( _tr.global.carousel.position, i+1, places ) },
-			dom_events: { click: ( ) => this._go( i ) },
+			dom_events: { click: ( ) => this.#go( i ) },
 		} ) ) );
 
 		// nothing to move: no commands
 		const moves = places>1;
-		this._prev.show( moves && this.props.arrows!==false );
-		this._next.show( moves && this.props.arrows!==false );
-		this._dots.show( moves && this.props.dots!==false );
+		this.#prev.show( moves && this.props.arrows!==false );
+		this.#next.show( moves && this.props.arrows!==false );
+		this.#dots.show( moves && this.props.dots!==false );
 
-		this._index = -1;
-		this._show( index );
+		// then the place, shown whatever the one before
+		this.#index = -1;
+		this.#show( index );
 	}
 
 	/**
-	 * goes to a slide, without a change event; beyond the ends: the end
+	 * Goes to a place, without a change event; beyond the ends: the end. The autoplay time
+	 * starts again.
 	 */
-
 	select( index: number ) {
-		this._show( index );
-		this._autoplay( );
+		this.#show( index );
+		this.#autoplay( );
 	}
 
-	/** the next place, the first after the last when it loops; without a change event */
+	/**
+	 * The next place, the first after the last when it loops; without a change event.
+	 */
 	next( ) {
-		this._go( this._index+1, false );
+		this.#go( this.#index+1, false );
 	}
 
-	/** the place before, the last before the first when it loops; without a change event */
+	/**
+	 * The place before, the last before the first when it loops; without a change event.
+	 */
 	prev( ) {
-		this._go( this._index-1, false );
+		this.#go( this.#index-1, false );
 	}
 
+	/**
+	 * The place shown: the index of the first slide seen.
+	 */
 	getIndex( ) {
-		return this._index;
+		return this.#index;
 	}
 
+	/**
+	 * The number of slides.
+	 */
 	getCount( ) {
-		return this._slides.length;
+		return this.#slides.length;
 	}
 }

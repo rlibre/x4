@@ -21,7 +21,6 @@ import { Color } from './core_colors.js'
 import { isArray, isFunction, isNumber, isPlainObject, isString } from './core_tools.js'
 import { SvgBuilder, SvgGroup } from './core_svg.js'
 
-
 /**
  * the widths of the characters, by their code in WinAnsiEncoding, from 32 to 255:
  * the AFM of Adobe for the core fonts. 0: a code that has no character
@@ -79,6 +78,7 @@ const CP1252: Record<number, number> = {
 
 function winAnsiCodes(str: string): number[] {
 	const codes: number[] = []
+
 	for (const ch of str) {
 		const code = ch.codePointAt(0)
 		if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) {
@@ -88,6 +88,7 @@ function winAnsiCodes(str: string): number[] {
 			codes.push(CP1252[code] ?? 0x3f)
 		}
 	}
+
 	return codes
 }
 
@@ -118,7 +119,7 @@ export interface LinkOptions {
 	underline?: string
 }
 
-// :: BARCODES ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+// ### BARCODES #####################################################################################
 
 export interface BarcodeOptions {
 	/**
@@ -181,6 +182,7 @@ const isDigit = ( c: number ) => c >= 0x30 && c <= 0x39
 
 function dmCodewords( chars: number[] ): number[] {
 	const cw: number[] = []
+
 	for (let i = 0; i < chars.length; i++) {
 		const c = chars[i]
 		if (c === FNC1) {
@@ -200,6 +202,7 @@ function dmCodewords( chars: number[] ): number[] {
 			throw new Error(`character not encodable in a Data Matrix: ${String.fromCodePoint(c)}`)
 		}
 	}
+
 	return cw
 }
 
@@ -208,6 +211,7 @@ const GF_EXP: number[] = []
 const GF_LOG: number[] = []
 {
 	let v = 1
+
 	for (let i = 0; i < 255; i++) {
 		GF_EXP[i] = v
 		GF_LOG[v] = i
@@ -226,6 +230,7 @@ const gfMul = ( a: number, b: number ) => (a && b) ? GF_EXP[(GF_LOG[a] + GF_LOG[
 
 function dmErrors( data: number[], n: number ): number[] {
 	let gen = [1]
+
 	for (let i = 1; i <= n; i++) {
 		const next = new Array(gen.length + 1).fill(0)
 		gen.forEach( ( g, j ) => {
@@ -236,14 +241,17 @@ function dmErrors( data: number[], n: number ): number[] {
 	}
 
 	const ecc = new Array(n).fill(0)
+
 	for (const d of data) {
 		const k = d ^ ecc[0]
 		ecc.shift()
 		ecc.push(0)
+
 		for (let j = 0; j < n; j++) {
 			ecc[j] ^= gfMul(gen[j + 1], k)
 		}
 	}
+
 	return ecc
 }
 
@@ -260,10 +268,12 @@ function dmPlacement( nrow: number, ncol: number ): number[] {
 			row += nrow
 			col += 4 - ((nrow + 4) % 8)
 		}
+
 		if (col < 0) {
 			col += ncol
 			row += 4 - ((ncol + 4) % 8)
 		}
+
 		array[row * ncol + col] = 10 * chr + bit
 	}
 
@@ -284,12 +294,15 @@ function dmPlacement( nrow: number, ncol: number ): number[] {
 		if (row === R && col === 0) {
 			corner(chr++, [[R - 1, 0], [R - 1, 1], [R - 1, 2], [0, C - 2], [0, C - 1], [1, C - 1], [2, C - 1], [3, C - 1]])
 		}
+
 		if (row === R - 2 && col === 0 && C % 4) {
 			corner(chr++, [[R - 3, 0], [R - 2, 0], [R - 1, 0], [0, C - 4], [0, C - 3], [0, C - 2], [0, C - 1], [1, C - 1]])
 		}
+
 		if (row === R - 2 && col === 0 && C % 8 === 4) {
 			corner(chr++, [[R - 3, 0], [R - 2, 0], [R - 1, 0], [0, C - 2], [0, C - 1], [1, C - 1], [2, C - 1], [3, C - 1]])
 		}
+
 		if (row === R + 4 && col === 2 && !(C % 8)) {
 			corner(chr++, [[R - 1, 0], [R - 1, C - 1], [0, C - 3], [0, C - 2], [0, C - 1], [1, C - 3], [1, C - 2], [1, C - 1]])
 		}
@@ -298,6 +311,7 @@ function dmPlacement( nrow: number, ncol: number ): number[] {
 			if (row < R && col >= 0 && !array[row * C + col]) {
 				utah(row, col, chr++)
 			}
+
 			row -= 2
 			col += 2
 		} while (row >= 0 && col < C)
@@ -308,6 +322,7 @@ function dmPlacement( nrow: number, ncol: number ): number[] {
 			if (row >= 0 && col < C && !array[row * C + col]) {
 				utah(row, col, chr++)
 			}
+
 			row += 2
 			col -= 2
 		} while (row < R && col >= 0)
@@ -340,6 +355,7 @@ function encodeDataMatrix( text: string, opts: BarcodeOptions = {} ): boolean[][
 
 	// pads: 129, then pseudo random from their position (counted from 1)
 	const first = data.length
+
 	while (data.length < ndata) {
 		const p = data.length + 1
 		let v = 129
@@ -349,6 +365,7 @@ function encodeDataMatrix( text: string, opts: BarcodeOptions = {} ): boolean[][
 				v -= 254
 			}
 		}
+
 		data.push(v)
 	}
 
@@ -357,8 +374,10 @@ function encodeDataMatrix( text: string, opts: BarcodeOptions = {} ): boolean[][
 	const place = dmPlacement(region, region)
 
 	const rows: boolean[][] = []
+
 	for (let r = 0; r < n; r++) {
 		const row: boolean[] = []
+
 		for (let c = 0; c < n; c++) {
 			if (c === 0 || r === n - 1) {
 				row.push(true)						// the L
@@ -374,6 +393,7 @@ function encodeDataMatrix( text: string, opts: BarcodeOptions = {} ): boolean[][
 				row.push(v === 1 || (v > 1 && (cw[Math.floor(v / 10) - 1] & (1 << (8 - v % 10))) !== 0))
 			}
 		}
+
 		rows.push(row)
 	}
 
@@ -400,9 +420,11 @@ const C128_TO_A = 101, C128_TO_B = 100, C128_TO_C = 99, C128_FNC1 = 102
 function c128Values( chars: number[] ): number[] {
 	const digitsAt = ( i: number ) => {
 		let n = 0
+
 		while (i + n < chars.length && isDigit(chars[i + n])) {
 			n++
 		}
+
 		return n
 	}
 
@@ -455,6 +477,7 @@ function c128Values( chars: number[] ): number[] {
 				values.push(c - 32)		// the odd digit, in A or B
 				i++
 			}
+
 			set = 'C'
 			values.push(C128_TO_C)
 			continue
@@ -471,9 +494,11 @@ function c128Values( chars: number[] ): number[] {
 	}
 
 	let sum = values[0]
+
 	for (let k = 1; k < values.length; k++) {
 		sum += values[k] * k
 	}
+
 	values.push(sum % 103)
 
 	values.push(106)		// stop
@@ -487,6 +512,7 @@ function c128Values( chars: number[] ): number[] {
 
 function encodeCode128( text: string, opts: BarcodeOptions = {} ): boolean[] {
 	const modules: boolean[] = []
+
 	for (const v of c128Values( barcodeChars(text, opts) )) {
 		[...C128[v]].forEach( ( w, k ) => {
 			for (let n = +w; n > 0; n--) {
@@ -494,6 +520,7 @@ function encodeCode128( text: string, opts: BarcodeOptions = {} ): boolean[] {
 			}
 		} )
 	}
+
 	return modules
 }
 
@@ -510,15 +537,19 @@ function barcodeRuns( type: BarcodeType, text: string, opts: BarcodeOptions ) {
 
 	rows.forEach( ( row, r ) => {
 		let c = 0
+
 		while (c < row.length) {
 			if (!row[c]) {
 				c++
 				continue
 			}
+
 			let end = c
+
 			while (end < row.length && row[end]) {
 				end++
 			}
+
 			runs.push([r, c, end - c])
 			c = end
 		}
@@ -560,16 +591,18 @@ export function renderBarcodeImage( type: BarcodeType, text: string, opts: Barco
 	bld.rect(0, 0, W, H).fill('#ffffff')
 
 	const path = bld.path()
+
 	for (const [r, c, len] of runs) {
 		const x = qx + c, y = qy + r * h
 		path.moveTo(x, y).lineTo(x + len, y).lineTo(x + len, y + h).lineTo(x, y + h).closePath()
 	}
+
 	path.fill(opts.color ?? '#000000').antiAlias(false)
 
 	return 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(svg.getDom()))
 }
 
-// :: SVG :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+// ### SVG ##########################################################################################
 
 /**
  * the endpoint arc of SVG as Bézier curves, a quarter of turn at most each
@@ -628,6 +661,7 @@ function arcToCurves( x1: number, y1: number, rx: number, ry: number, phi: numbe
 	const dv = ( t: number ) => [-rx * Math.sin(t) * cos - ry * Math.cos(t) * sin, -rx * Math.sin(t) * sin + ry * Math.cos(t) * cos]
 
 	const out: PathSegment[] = []
+
 	for (let i = 0; i < n; i++) {
 		const a = t1 + i * step, b = a + step
 		const [ax, ay] = pt(a), [bx, by] = pt(b)
@@ -635,6 +669,7 @@ function arcToCurves( x1: number, y1: number, rx: number, ry: number, phi: numbe
 		const last = i === n - 1
 		out.push(['c', ax + kappa * adx, ay + kappa * ady, bx - kappa * bdx, by - kappa * bdy, last ? x2 : bx, last ? y2 : by])
 	}
+
 	return out
 }
 
@@ -659,6 +694,7 @@ function parseSvgPath( d: string ): PathSegment[] {
 		if (!m) {
 			throw new Error(`svg path: number expected at ${pos}: ${d.substring(pos, pos + 20)}`)
 		}
+
 		pos += m[0].length
 		return parseFloat(m[0])
 	}
@@ -670,6 +706,7 @@ function parseSvgPath( d: string ): PathSegment[] {
 		if (f !== '0' && f !== '1') {
 			throw new Error(`svg path: flag expected at ${pos - 1}`)
 		}
+
 		return f === '1'
 	}
 
@@ -693,6 +730,7 @@ function parseSvgPath( d: string ): PathSegment[] {
 	}
 
 	skip()
+
 	while (pos < d.length) {
 		if (/[a-zA-Z]/.test(d[pos])) {
 			cmd = d[pos++]
@@ -706,37 +744,43 @@ function parseSvgPath( d: string ): PathSegment[] {
 		const C = cmd.toUpperCase()
 
 		switch (C) {
-			case 'Z':
+			case 'Z': {
 				out.push(['h'])
 				cx = sx; cy = sy
 				break
+			}
 
-			case 'M':
+			case 'M': {
 				cx = sx = number() + ox
 				cy = sy = number() + oy
 				out.push(['m', cx, cy])
 				cmd = rel ? 'l' : 'L'		// the next pairs are lines
 				break
+			}
 
-			case 'L':
+			case 'L': {
 				cx = number() + ox
 				cy = number() + oy
 				out.push(['l', cx, cy])
 				break
+			}
 
-			case 'H':
+			case 'H': {
 				cx = number() + ox
 				out.push(['l', cx, cy])
 				break
+			}
 
-			case 'V':
+			case 'V': {
 				cy = number() + oy
 				out.push(['l', cx, cy])
 				break
+			}
 
-			case 'C':
+			case 'C': {
 				curve(number() + ox, number() + oy, number() + ox, number() + oy, number() + ox, number() + oy)
 				break
+			}
 
 			case 'S': {
 				const x1 = (last === 'C' || last === 'S') ? 2 * cx - qx : cx
@@ -745,9 +789,10 @@ function parseSvgPath( d: string ): PathSegment[] {
 				break
 			}
 
-			case 'Q':
+			case 'Q': {
 				quad(number() + ox, number() + oy, number() + ox, number() + oy)
 				break
+			}
 
 			case 'T': {
 				const x1 = (last === 'Q' || last === 'T') ? 2 * cx - qx : cx
@@ -765,8 +810,9 @@ function parseSvgPath( d: string ): PathSegment[] {
 				break
 			}
 
-			default:
+			default: {
 				throw new Error(`svg path: command not handled: ${cmd}`)
+			}
 		}
 
 		last = C
@@ -791,25 +837,45 @@ function mulMatrix( m: Matrix, n: Matrix ): Matrix {
 
 function parseTransform( tr: string ): Matrix {
 	let m = IDENTITY
+
 	for (const [, fn, args] of tr.matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
 		const v = args.split(/[\s,]+/).filter(s => s).map(Number)
 		let t: Matrix
 		switch (fn) {
-			case 'matrix': t = v.slice(0, 6) as Matrix; break
-			case 'translate': t = [1, 0, 0, 1, v[0], v[1] ?? 0]; break
-			case 'scale': t = [v[0], 0, 0, v[1] ?? v[0], 0, 0]; break
+			case 'matrix': {
+				t = v.slice(0, 6) as Matrix;
+				break
+			}
+			case 'translate': {
+				t = [1, 0, 0, 1, v[0], v[1] ?? 0];
+				break
+			}
+			case 'scale': {
+				t = [v[0], 0, 0, v[1] ?? v[0], 0, 0];
+				break
+			}
 			case 'rotate': {
 				const a = v[0] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
 				const [px, py] = [v[1] ?? 0, v[2] ?? 0]
 				t = [c, s, -s, c, px - c * px + s * py, py - s * px - c * py]
 				break
 			}
-			case 'skewX': t = [1, 0, Math.tan(v[0] * Math.PI / 180), 1, 0, 0]; break
-			case 'skewY': t = [1, Math.tan(v[0] * Math.PI / 180), 0, 1, 0, 0]; break
-			default: continue
+			case 'skewX': {
+				t = [1, 0, Math.tan(v[0] * Math.PI / 180), 1, 0, 0];
+				break
+			}
+			case 'skewY': {
+				t = [1, Math.tan(v[0] * Math.PI / 180), 0, 1, 0, 0];
+				break
+			}
+			default: {
+				continue
+			}
 		}
+
 		m = mulMatrix(m, t)
 	}
+
 	return m
 }
 
@@ -819,10 +885,18 @@ function transformSegments( segs: PathSegment[], m: Matrix ): PathSegment[] {
 
 	return segs.map( ( s ): PathSegment => {
 		switch (s[0]) {
-			case 'm': return ['m', X(s[1], s[2]), Y(s[1], s[2])]
-			case 'l': return ['l', X(s[1], s[2]), Y(s[1], s[2])]
-			case 'c': return ['c', X(s[1], s[2]), Y(s[1], s[2]), X(s[3], s[4]), Y(s[3], s[4]), X(s[5], s[6]), Y(s[5], s[6])]
-			default: return ['h']
+			case 'm': {
+				return ['m', X(s[1], s[2]), Y(s[1], s[2])]
+			}
+			case 'l': {
+				return ['l', X(s[1], s[2]), Y(s[1], s[2])]
+			}
+			case 'c': {
+				return ['c', X(s[1], s[2]), Y(s[1], s[2]), X(s[3], s[4]), Y(s[3], s[4]), X(s[5], s[6]), Y(s[5], s[6])]
+			}
+			default: {
+				return ['h']
+			}
 		}
 	} )
 }
@@ -893,6 +967,7 @@ function svgShapes( source: string, color: string ) {
 	if (vb.length !== 4) {
 		vb = [0, 0, parseFloat(root.getAttribute('width')), parseFloat(root.getAttribute('height'))]
 	}
+
 	if (!(vb[2] > 0 && vb[3] > 0)) {
 		throw new Error('icon: no viewBox, nor width and height')
 	}
@@ -912,12 +987,14 @@ function svgShapes( source: string, color: string ) {
 
 		// the properties of the element: its attributes, then its style
 		const props: Record<string, string> = {}
+
 		for (const name of ['fill', 'stroke', 'stroke-width', 'opacity', 'fill-opacity', 'fill-rule', 'display', 'visibility']) {
 			const v = el.getAttribute(name)?.trim()
 			if (v) {
 				props[name] = v
 			}
 		}
+
 		for (const decl of (el.getAttribute('style') ?? '').split(';')) {
 			const [k, v] = decl.split(':').map(s => s?.trim())
 			if (k && v) {
@@ -933,9 +1010,11 @@ function svgShapes( source: string, color: string ) {
 			if (v === undefined || v === 'inherit') {
 				return cur
 			}
+
 			if (v === 'none' || v === 'transparent') {
 				return null
 			}
+
 			return (v === 'currentColor' || v.startsWith('url(')) ? color : v
 		}
 
@@ -955,15 +1034,18 @@ function svgShapes( source: string, color: string ) {
 		switch (el.nodeName) {
 			case 'svg':
 			case 'g':
-			case 'a':
+			case 'a': {
 				for (const child of Array.from(el.children)) {
 					visit(child, mm, p)
 				}
-				return
 
-			case 'path':
+				return
+			}
+
+			case 'path': {
 				d = el.getAttribute('d')
 				break
+			}
 
 			case 'rect': {
 				const x = n(el, 'x'), y = n(el, 'y'), w = n(el, 'width'), h = n(el, 'height')
@@ -987,14 +1069,16 @@ function svgShapes( source: string, color: string ) {
 				break
 			}
 
-			case 'line':
+			case 'line': {
 				d = `M${n(el, 'x1')},${n(el, 'y1')}L${n(el, 'x2')},${n(el, 'y2')}`
 				break
+			}
 
 			case 'polyline':
-			case 'polygon':
+			case 'polygon': {
 				d = 'M' + (el.getAttribute('points') ?? '').trim() + (el.nodeName === 'polygon' ? 'Z' : '')
 				break
+			}
 		}
 
 		if (!d) {
@@ -1046,9 +1130,11 @@ interface PDFObject {
 export function measureText(str: string, size: number, bold = false): number {
 	const widths = bold ? WIDTHS_BOLD : WIDTHS
 	let width = 0
+
 	for (const code of winAnsiCodes(str)) {
 		width += widths[code - 32]
 	}
+
 	return (width * size) / 1000
 }
 
@@ -1081,13 +1167,14 @@ function pdfWinAnsi(str: string): string {
 
 function pdfTextString(str: string): string {
 	const codes = [0xfe, 0xff];
+
 	for (let i = 0; i < str.length; i++) {
 		const c = str.charCodeAt(i);
 		codes.push( c >> 8, c & 0xff );
 	}
+
 	return '<' + hex( codes ) + '>';
 }
-
 
 const STRING_MAP: Record<string,string> = {
   '\\': '\\\\',
@@ -1157,7 +1244,9 @@ async function deflate(data: Uint8Array): Promise<Uint8Array> {
 // @internal
 class Ref {
 	id: number
-	constructor(id: number) { this.id = id }
+	constructor(id: number) {
+		this.id = id
+	}
 }
 
 export interface PageContext {
@@ -1187,18 +1276,18 @@ export interface PageContext {
 
 export class X4PDFBuilder {
 
-	private objects: PDFObject[] = [];
-	private pages: Ref[] = [];
-	private nextId = 1;
-	private props: PDFProps;
+	#objects: PDFObject[] = [];
+	#pages: Ref[] = [];
+	#nextId = 1;
+	#props: PDFProps;
 
 	constructor( props: PDFProps = {} ) {
-		this.props = props;
+		this.#props = props;
 	}
 
-	private _addObject(dict: Record<string, PDFValue>, streamBytes: Uint8Array = null): Ref {
-		const id = this.nextId++;
-		this.objects.push({ id, dict, stream: streamBytes });
+	#addObject(dict: Record<string, PDFValue>, streamBytes: Uint8Array = null): Ref {
+		const id = this.#nextId++;
+		this.#objects.push({ id, dict, stream: streamBytes });
 		return new Ref(id);
 	}
 
@@ -1307,6 +1396,7 @@ export class X4PDFBuilder {
 			// thumbnail inside a segment is skipped
 			let imgWidth = 0, imgHeight = 0
 			let i = 2
+
 			while (i + 9 < jpegBytes.length && jpegBytes[i] === 0xFF) {
 				const marker = jpegBytes[i + 1]
 				if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
@@ -1319,7 +1409,7 @@ export class X4PDFBuilder {
 			}
 
 			const imgName = `/Im${imageCount++}`
-			const imgRef = this._addObject({
+			const imgRef = this.#addObject({
 				Type: '/XObject',
 				Subtype: '/Image',
 				Width: imgWidth,
@@ -1364,9 +1454,11 @@ export class X4PDFBuilder {
 
 			const top = y + rows * mh
 			ops.push( formatColor(new Color(opts.color ?? '#000000'), 'rg') )
+
 			for (const [r, c, len] of runs) {
 				ops.push(`${fx(x + c * mw,3)} ${fx(top - (r + 1) * mh,3)} ${fx(len * mw,3)} ${fx(mh,3)} re`)
 			}
+
 			ops.push('f')
 		}
 
@@ -1399,14 +1491,15 @@ export class X4PDFBuilder {
 		const content = ops.join('\n')
 		const contentBytes = new TextEncoder().encode(content)
 
-		const contentRef = this._addObject({ Length: contentBytes.length }, contentBytes)
+		const contentRef = this.#addObject({ Length: contentBytes.length }, contentBytes)
 
 		const xobjects: Record<string, Ref> = {}
+
 		for (const img of images) {
 			xobjects[img.name.slice(1)] = img.ref
 		}
 
-		const annots: Ref[] = links.map(lnk => this._addObject({
+		const annots: Ref[] = links.map(lnk => this.#addObject({
 			Type: '/Annot',
 			Subtype: '/Link',
 			Rect: lnk.rect,
@@ -1414,7 +1507,7 @@ export class X4PDFBuilder {
 			A: { Type: '/Action', S: '/URI', URI: lnk.url }
 		}, null ) )
 
-		const pageRef = this._addObject({
+		const pageRef = this.#addObject({
 			Type: '/Page',
 			Parent: null,
 			MediaBox: [0, 0, width, height],
@@ -1426,7 +1519,7 @@ export class X4PDFBuilder {
 			Annots: annots.length > 0 ? annots : undefined
 		}, null )
 
-		this.pages.push(pageRef)
+		this.#pages.push(pageRef)
 	}
 
 	/**
@@ -1435,7 +1528,7 @@ export class X4PDFBuilder {
 	 */
 
 	async buildAsync(): Promise<Uint8Array> {
-		for (const obj of this.objects) {
+		for (const obj of this.#objects) {
 			if (obj.stream && !obj.dict.Filter) {
 				obj.stream = await deflate(obj.stream)
 				obj.dict.Filter = '/FlateDecode'
@@ -1451,27 +1544,27 @@ export class X4PDFBuilder {
 	 */
 
 	build(): Uint8Array {
-		const fontRef = this._addObject({
+		const fontRef = this.#addObject({
 			Type: '/Font',
 			Subtype: '/Type1',
 			BaseFont: '/Helvetica',
 			Encoding: '/WinAnsiEncoding'
 		})
 
-		const boldRef = this._addObject({
+		const boldRef = this.#addObject({
 			Type: '/Font',
 			Subtype: '/Type1',
 			BaseFont: '/Helvetica-Bold',
 			Encoding: '/WinAnsiEncoding'
 		})
 
-		const pagesRef = this._addObject({
+		const pagesRef = this.#addObject({
 			Type: '/Pages',
-			Kids: this.pages,
-			Count: this.pages.length
+			Kids: this.#pages,
+			Count: this.#pages.length
 		})
 
-		for (const obj of this.objects) {
+		for (const obj of this.#objects) {
 			if (obj.dict.Type === '/Page') {
 				obj.dict.Parent = pagesRef
 				const resources = obj.dict.Resources as Record<string, PDFValue> | undefined
@@ -1484,14 +1577,14 @@ export class X4PDFBuilder {
 		}
 
 		// printed at its size, not fitted to the paper
-		const catalogRef = this._addObject({
+		const catalogRef = this.#addObject({
 			Type: '/Catalog',
 			Pages: pagesRef,
 			ViewerPreferences: { PrintScaling: '/None', DisplayDocTitle: true }
 		})
 
-		const { title, author, subject } = this.props
-		const infoRef = this._addObject({
+		const { title, author, subject } = this.#props
+		const infoRef = this.#addObject({
 			Title: title ? pdfTextString(title) : undefined,
 			Author: author ? pdfTextString(author) : undefined,
 			Subject: subject ? pdfTextString(subject) : undefined,
@@ -1504,7 +1597,7 @@ export class X4PDFBuilder {
 		// 1.6: PrintScaling
 		parts.push('%PDF-1.6\n%\xFF\xFF\xFF\xFF\n')
 
-		for (const obj of this.objects) {
+		for (const obj of this.#objects) {
 			offsets[obj.id] = parts.reduce((sum, p) => sum + (typeof p === 'string' ? new TextEncoder().encode(p).length : p.length), 0)
 
 			let content = `${obj.id} 0 obj\n${serialize(obj.dict)}\n`
@@ -1522,19 +1615,22 @@ export class X4PDFBuilder {
 
 		const xrefOffset = parts.reduce((sum, p) => sum + (typeof p === 'string' ? new TextEncoder().encode(p).length : p.length), 0)
 
-		let xref = `xref\n0 ${this.objects.length + 1}\n`
+		let xref = `xref\n0 ${this.#objects.length + 1}\n`
 		xref += '0000000000 65535 f \n'
-		for (let i = 1; i <= this.objects.length; i++) {
+
+		for (let i = 1; i <= this.#objects.length; i++) {
 			xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n'
 		}
+
 		parts.push(xref)
 
-		parts.push(`trailer\n${serialize({ Size: this.objects.length + 1, Root: catalogRef, Info: infoRef })}\n`)
+		parts.push(`trailer\n${serialize({ Size: this.#objects.length + 1, Root: catalogRef, Info: infoRef })}\n`)
 		parts.push(`startxref\n${xrefOffset}\n%%EOF\n`)
 
 		const totalLength = parts.reduce((sum, p) => sum + (typeof p === 'string' ? new TextEncoder().encode(p).length : p.length), 0)
 		const result = new Uint8Array(totalLength)
 		let offset = 0
+
 		for (const part of parts) {
 			const bytes = typeof part === 'string' ? new TextEncoder().encode(part) : part
 			result.set(bytes, offset)
@@ -1572,16 +1668,19 @@ export function markdown(md: string, opts: { width?: number; height?: number; ma
 	const wrap = (text: string, size: number, maxW: number): string[] => {
 		const words = text.split(' '), lines: string[] = []
 		let line = ''
+
 		for (const word of words) {
 			const test = line ? line + ' ' + word : word
 			if (measureText(test, size) <= maxW) line = test
 			else { if (line) lines.push(line); line = word }
 		}
+
 		if (line) lines.push(line)
 		return lines.length ? lines : ['']
 	}
 
 	let prevType = 'start'
+
 	for (const raw of md.split('\n')) {
 		const line = raw.trimEnd()
 		if (/^#{1,3}\s/.test(line)) {
@@ -1616,6 +1715,7 @@ export function markdown(md: string, opts: { width?: number; height?: number; ma
 
 	const pages: { items: Item[]; ys: number[] }[] = []
 	let y = H - M, pg: Item[] = [], ys: number[] = []
+
 	for (const item of items) {
 		const needed = item.spaceBefore + item.size + item.spaceAfter
 		if (y - needed < M) { pages.push({ items: pg, ys }); pg = []; ys = []; y = H - M }
@@ -1623,6 +1723,7 @@ export function markdown(md: string, opts: { width?: number; height?: number; ma
 		ys.push(y); pg.push(item)
 		y -= item.size + item.spaceAfter
 	}
+
 	if (pg.length) pages.push({ items: pg, ys })
 
 	for (const { items: pi, ys: py } of pages) {
@@ -1633,6 +1734,8 @@ export function markdown(md: string, opts: { width?: number; height?: number; ma
 			})
 		})
 	}
+
 	return doc.build()
 }
+
 */

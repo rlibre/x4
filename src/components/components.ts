@@ -1,3 +1,22 @@
+/**
+ *  ___  ___ __
+ *  \  \/  /  / _
+ *   \    /  /_| |_
+ *   /    \____   _|
+ *  /__/\__\   |_|
+ *
+ * @file components.ts
+ * @author Etienne Cochard
+ *
+ * @copyright (c) 2026 R-libre ingenierie
+ *
+ * Use of this source code is governed by an MIT-style license
+ * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
+ **/
+
+// The components of x4, exported from one module. monaco, gantt, planner and mapview are not in
+// it: they are imported from their own files.
+
 export * from "./autocomplete/autocomplete"
 export * from "./bargraph/bargraph"
 export * from "./boxes/boxes"
@@ -37,6 +56,7 @@ export * from "./progress/progress"
 export * from "./propgrid/propgrid"
 export * from "./radio/radio"
 export * from "./rating/rating"
+export * from "./section/section"
 export * from "./select/select"
 export * from "./settingsview/settingsview"
 export * from "./sizers/sizer"

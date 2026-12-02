@@ -26,20 +26,19 @@ import { BoxProps, HBox } from '../boxes/boxes';
 import icons from "../assets/icons";
 import "./menu.module.scss"
 
-const OPEN_DELAY = 400;
+const OPEN_DELAY = 400;		// ms the mouse stays on an item before its sub-menu opens (or the others close)
 
 /**
- * 
+ * An item of a Menu: a text, with an icon, a check mark, a shortcut, a sub-menu.
  */
-
 export interface MenuItem {
 	cls?: string;
 	icon?: string;
 	text: string | UnsafeHtml;
-	menu?: Menu;
+	menu?: Menu;							// a sub-menu, opened beside the item
 	disabled?: boolean;
-	checked?: boolean | ( () => boolean);
-	click?: DOMEventHandler;
+	checked?: boolean | ( () => boolean);	// a check mark when no icon; a function is read when the menu is built
+	click?: DOMEventHandler;				// called after the menus are closed; ignored with a sub-menu
 
 	/**
 	 * the keys of the command, shown at the right of the item: "Mod+S" is written
@@ -49,53 +48,55 @@ export interface MenuItem {
 	shortcut?: string;
 }
 
+/**
+ * An element of a menu: an item, a component shown as it is, "-" for a separator, any other
+ * string for a title.
+ */
 export type MenuElement = MenuItem | Component | string;
 
 export interface MenuProps extends Omit<PopupProps,"content"> {
-	items: MenuElement[];
+	items: MenuElement[];		// null ones are skipped, separators at the ends too
 }
 
 /**
- * @cssvar
- * ```
- * --menu-background
- * --menu-border
- * --menuitem-color
- * --menuitem-background-active
- * --menuitem-color-active
- * --menuitem-background-hover
- * --menuitem-color-hover
- * --menuitem-shortcut-color
- * ```
+ * A separator line between the items of a menu.
  */
-
 class CMenuSep extends Component {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the separator, empty: the css draws it.
+	 */
 	constructor( ) {
 		super( { } );
 	}
 }
 
-
+// one timer for all the items: the mouse on another item replaces the action waiting
 const openTimer = new Timer( );
 
 /**
- * 
+ * An item of a menu: its icon (or check mark), its text, its shortcut, and a caret when it has
+ * a sub-menu.
  */
-
 class CMenuItem extends Component {
 	static classPrefix = "x4";
 
-	private menu: Menu;
-	
+	#menu: Menu;		// its sub-menu, undefined when none
+
+	/**
+	 * Builds the item; a sub-menu opens on a hover (after OPEN_DELAY) or a click, a plain item
+	 * closes the menus on a click and calls its click.
+	 */
 	constructor( itm: MenuItem ) {
 		super( { disabled: itm.disabled, cls: itm.cls } );
 
+		// the css marks an item with a sub-menu
 		if( itm.menu ) {
 			this.addClass( "popup" );
 		}
 
+		// no icon: the check mark when checked
 		let iconId = itm.icon;
 		if( !iconId && itm.checked ) {
 			const chk = isFunction(itm.checked) ? itm.checked() : itm.checked;
@@ -104,6 +105,7 @@ class CMenuItem extends Component {
 			}
 		}
 
+		// the line: icon, text, shortcut
 		this.setContent( [
 			new Icon({ id:"icon", iconId }),
 			new Component( { id: "text", content: itm.text } ),
@@ -112,19 +114,24 @@ class CMenuItem extends Component {
 			itm.menu ? new Icon( { id: "sub", iconId: icons.caret } ) : null,
 		]);
 
+		// a sub-menu: opened by a hover or a click, the item marked while it is open
 		if( itm.menu ) {
-			this.menu = itm.menu;
-			
+			this.#menu = itm.menu;
+
 			this.addDOMEvent( "mouseenter", ( ) => this.openSub( true ) );
 			this.addDOMEvent( "click", ( ) => this.openSub( false ) );
 			this.addDOMEvent( "mouseleave", ( ) => this.closeSub() );
 			
-			this.menu.on( "opened", ( ) => this.addClass( "opened" ) );
-			this.menu.on( "closed", ( ) => this.removeClass( "opened" ) );
+			this.#menu.on( "opened", ( ) => this.addClass( "opened" ) );
+			this.#menu.on( "closed", ( ) => this.removeClass( "opened" ) );
 		}
+		// a plain item: a hover closes the sub-menus open from its menu, after the delay; a click
+		// closes all the menus, then calls click
 		else {
-			this.addDOMEvent( "mouseenter", ( ) => { 
-				openTimer.setTimeout( "open", OPEN_DELAY, ( ) => {this.dismiss(true)}); 
+			this.addDOMEvent( "mouseenter", ( ) => {
+				openTimer.setTimeout( "open", OPEN_DELAY, ( ) => {
+					this.dismiss(true)
+				}); 
 			} );
 
 			this.addDOMEvent( "click", ( ) => {
@@ -137,9 +144,9 @@ class CMenuItem extends Component {
 	}
 
 	/**
-	 * 
+	 * Closes the menu of the item with all the menus (after false), or only the menus opened
+	 * after it: its sub-menus (after true).
 	 */
-
 	dismiss( after: boolean ) {
 		const menu = this.parentElement( Menu );
 		if( menu ) {
@@ -147,19 +154,30 @@ class CMenuItem extends Component {
 		}
 	}
 
-
 	/**
-	 * 
+	 * Opens the sub-menu of the item, after OPEN_DELAY (delayed) or at once; the sub-menus open
+	 * from its menu close first.
 	 */
-
 	openSub( delayed: boolean ) {
 		const open = ( ) => {
 			this.dismiss( true );
-		
+
+			// on the right of its item
 			const rc = this.getBoundingRect( );
-			this.menu.displayAt( rc.right-4, rc.top );
+			const right = rc.right - 4;
+			this.#menu.displayAt( right, rc.top );
+
+			// no room there: displayAt pushed it back over its menu (1px: the rounding of the
+			// zoom); then on the left of its item
+			const placed = this.#menu.getBoundingRect( );
+			const pushedBack = placed.left < right - 1;
+			if( pushedBack ) {
+				const left = Math.max( 0, rc.left + 4 - placed.width );
+				this.#menu.displayAt( left, rc.top );
+			}
 		}
 
+		// a click opens at once, and drops an opening waiting
 		if( delayed ) {
 			openTimer.setTimeout( "open", OPEN_DELAY, open );
 		}
@@ -169,24 +187,44 @@ class CMenuItem extends Component {
 		}
 	}
 
+	/**
+	 * Cancels the action waiting for the delay: the mouse left the item before it.
+	 */
 	closeSub( ) {
 		openTimer.clearTimeout( "open" );
 	}
 }
 
 /**
- * 
+ * A popup list of items, separators and titles. A press outside or a click on an item closes
+ * it with its sub-menus: all the menus are one group of popups.
+ *
+ * @cssvar
+ * ```
+ * --menu-background
+ * --menu-border
+ * --menuitem-color
+ * --menuitem-background-active
+ * --menuitem-color-active
+ * --menuitem-background-hover
+ * --menuitem-color-hover
+ * --menuitem-shortcut-color
+ * ```
  */
-
 export class Menu extends Popup {
 	static classPrefix = "x4";
-	
+
+	/**
+	 * Builds the menu from props.items, not shown.
+	 */
 	constructor( props: MenuProps ) {
+		// all the menus are in one group: they close together
 		super( { ...props, autoClose: "menu" } );
 
 		this.addClass( "x4vbox" );
 
 		if( props.items ) {
+			// null items are skipped (items added on a condition)
 			let children = props.items.filter( x=> !!x);
 
 			// trim separators
@@ -198,20 +236,21 @@ export class Menu extends Popup {
 				children.pop( );
 			}
 
+			// "-" a separator, a string a title, a component as it is
 			const items = children.map( itm => {
-					if( itm==="-" ) {
-						return new CMenuSep( );
-					}
-					else if( isString(itm) ) {
-						return new CMenuItem( { text: itm, click: null, cls: 'title' } );
-					}
-					else if( itm instanceof Component ) {
-						return itm;
-					}
-					else {
-						return new CMenuItem( itm );
-					}
-				});
+				if( itm==="-" ) {
+					return new CMenuSep( );
+				}
+				else if( isString(itm) ) {
+					return new CMenuItem( { text: itm, click: null, cls: 'title' } );
+				}
+				else if( itm instanceof Component ) {
+					return itm;
+				}
+				else {
+					return new CMenuItem( itm );
+				}
+			});
 
 			this.setContent( items );
 		}
@@ -219,9 +258,8 @@ export class Menu extends Popup {
 }
 
 /**
- *
+ * A title of a MenuBar and its menu.
  */
-
 export interface MenuBarItem {
 	text: string;
 	icon?: string;
@@ -232,16 +270,18 @@ export interface MenuBarItem {
 }
 
 export interface MenuBarProps extends Omit<BoxProps,"content"> {
-	items: MenuBarItem[];
+	items: MenuBarItem[];		// the titles, from left to right
 }
 
 /**
- * a title of the bar
+ * A title of the bar: its icon and its text.
  */
-
 class CMenuBarItem extends Component {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the title, disabled when the item is.
+	 */
 	constructor( itm: MenuBarItem ) {
 		super( { disabled: itm.disabled } );
 
@@ -277,15 +317,17 @@ class CMenuBarItem extends Component {
  * --menubaritem-color-disabled
  * ```
  */
-
 export class MenuBar extends HBox<MenuBarProps> {
 	static classPrefix = "x4";
 
-	private _menu: Menu;				// the menu open, null when none
-	private _title: CMenuBarItem;		// the title of that menu
-	private _closed: CMenuBarItem;		// the title whose menu closed last
-	private _closedAt = -1;				// when (performance.now)
+	#menu: Menu;				// the menu open, null when none
+	#title: CMenuBarItem;		// the title of that menu
+	#closed: CMenuBarItem;		// the title whose menu closed last
+	#closedAt = -1;				// when that menu closed (performance.now, ms)
 
+	/**
+	 * Builds the bar: a title for each item of props.items.
+	 */
 	constructor( props: MenuBarProps ) {
 		super( props );
 
@@ -297,16 +339,19 @@ export class MenuBar extends HBox<MenuBarProps> {
 			// since this very press began.
 			let wasOpen = false;
 
-			title.addDOMEvent( "pointerdown", ev => { wasOpen = this._closed===title && this._closedAt >= ev.timeStamp; } );
+			title.addDOMEvent( "pointerdown", ev => {
+				wasOpen = this.#closed===title && this.#closedAt >= ev.timeStamp;
+			} );
 			title.addDOMEvent( "click", ( ) => {
 				if( !wasOpen ) {
-					this._open( title, itm );
+					this.#open( title, itm );
 				}
 			} );
 
+			// a menu open: the mouse on another title opens the menu of that one
 			title.addDOMEvent( "mouseenter", ( ) => {
-				if( this._menu && this._title!==title ) {
-					this._open( title, itm );
+				if( this.#menu && this.#title!==title ) {
+					this.#open( title, itm );
 				}
 			} );
 
@@ -315,37 +360,39 @@ export class MenuBar extends HBox<MenuBarProps> {
 	}
 
 	/**
-	 * closes the menu open, opens the one of the title under it
+	 * Closes the menu open, and opens the menu of title under it; nothing for a disabled title.
 	 */
-
-	private _open( title: CMenuBarItem, itm: MenuBarItem ) {
+	#open( title: CMenuBarItem, itm: MenuBarItem ) {
 		if( title.isDisabled( ) ) {
 			return;
 		}
 
-		if( this._menu ) {
-			this._menu.dismiss( );
+		if( this.#menu ) {
+			this.#menu.dismiss( );
 		}
 
+		// a new menu at each opening: a function gives the items of that time
 		const menu = new Menu( { items: isFunction( itm.items ) ? itm.items( ) : itm.items } );
 
+		// once closed: the title is no longer marked, and the time is kept for its next click;
+		// the menu open is forgotten unless another one took its place
 		menu.on( "closed", ( ) => {
 			title.removeClass( "opened" );
 
-			this._closed = title;
-			this._closedAt = performance.now( );
+			this.#closed = title;
+			this.#closedAt = performance.now( );
 
-			if( this._menu===menu ) {
-				this._menu = null;
-				this._title = null;
+			if( this.#menu===menu ) {
+				this.#menu = null;
+				this.#title = null;
 			}
 		} );
 
-		this._menu = menu;
-		this._title = title;
+		// the title marked, its menu under it
+		this.#menu = menu;
+		this.#title = title;
 		title.addClass( "opened" );
 
 		menu.displayNear( title.getBoundingRect( ), "top left", "bottom left" );
 	}
 }
-

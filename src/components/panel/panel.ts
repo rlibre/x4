@@ -25,10 +25,12 @@ import "./panel.module.scss";
 interface PanelProps extends ComponentProps {
 	title: string;
 	icon?: string;
-	bodyModel?: Constructor<Component>;
+	bodyModel?: Constructor<Component>;		// the class of the body; VBox by default
 }
 
 /**
+ * A title over a body; the content goes to the body.
+ *
  * @cssvar
  * ```
  * --panel-border
@@ -36,29 +38,38 @@ interface PanelProps extends ComponentProps {
  * --panel-title-background
  * ```
  */
-
 export class Panel extends VBox<PanelProps> {
 	static classPrefix = "x4";
 
-	private _title: Label;
-	private _body: Component;
+	#title: Label;		// the title, with its icon
+	#body: Component;	// holds the content
 
+	/**
+	 * Builds the title and the body, the content in the body.
+	 */
 	constructor( props: PanelProps ) {
 		super( { ...props, content: undefined } );
 
+		// the panel itself holds only the title and the body
 		const model = props.bodyModel ?? VBox;
 		super.setContent( [
-			this._title = new Label( { tag: "legend", text: props.title, icon: props.icon } ),
-			this._body  = new model( { cls: "body", content: props.content } )
+			this.#title = new Label( { tag: "legend", text: props.title, icon: props.icon } ),
+			this.#body  = new model( { cls: "body", content: props.content } )
 		] );
 	}
 
+	/**
+	 * Replaces the content of the body; the title stays.
+	 */
 	setContent( content: ComponentContent ) {
-		this._body.setContent( content );
+		this.#body.setContent( content );
 	}
 
+	/**
+	 * Replaces the text of the title.
+	 */
 	setTitle( title: string | UnsafeHtml ) {
 		// the text of the label: its icon stays
-		this._title.setText( title );
+		this.#title.setText( title );
 	}
 }

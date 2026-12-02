@@ -16,23 +16,25 @@
 
 import { EventMap, EventSource } from './core_events';
 
-
+/**
+ * A named timer of a CoreElement.
+ */
 interface TimerEntry {
-	cb: Function;
-	id: number;
-	clear: Function;
+	cb: Function;		// the callback given to setTimeout or setInterval
+	id: number;			// the id of the native timer
+	clear: Function;	// stops the native timer
 }
-
 
 /**
  * CoreElement
  *
- * A lightweight base class that provides two orthogonal utilities commonly needed by UI
+ * A lightweight base class that provides three utilities commonly needed by UI
  * or domain objects:
  * 1) Named timers (wraps setTimeout / setInterval by name so they can be started, stopped,
- *    and cleared by string identifier), and
+ *    and cleared by string identifier),
  * 2) A typed eventing surface (lazy-initialised EventSource) for attaching, detaching and
- *    firing events.
+ *    firing events, and
+ * 3) A list of cleanup functions, run by cleanUp( ) with the timers stopped.
  *
  * The class is generic over an EventMap `E` which maps event name keys to the payload
  * type for that event. This enables compile-time type safety for listeners and fired events.
@@ -84,52 +86,29 @@ interface TimerEntry {
  * el.clearInterval("poll");
  * ```
  */
-
 export class CoreElement<E extends EventMap = EventMap> {
 
-	#events: EventSource<E>;
-	#timers: Map<string, TimerEntry>;
-	#cleanup: Function[];
+	#events: EventSource<E>;			// its listeners, made at the first on( )
+	#timers: Map<string, TimerEntry>;	// its timers by name, made at the first one
+	#cleanup: Function[];				// the functions run by cleanUp( ), made at the first addCleanup
 
-	/** changed to stop timers when object is down
-
-	private __startTimer( name: string, ms: number, repeat: boolean, callback: ( ) => void ) {
+	/**
+	 * Starts a timer under a name, after stopping the one of that name.
+	 */
+	#_startTimer(name: string, ms: number, repeat: boolean, callback: () => void) {
 		if (!this.#timers) {
 			this.#timers = new Map();
 		}
 		else {
-			this.__stopTimer(name);
+			this.#_stopTimer(name);
 		}
 
-		const id = (repeat ? setInterval : setTimeout)( callback, ms );
-
-		this.#timers.set(name, () => { 
-			(repeat ? clearInterval : clearTimeout)(id); 
-			this.#timers.delete(name) 
-		});
-	}
-
-	private __stopTimer( name: string ) {
-		const clear = this.#timers?.get(name);
-		if (clear) { clear(); }
-	}
-	*/
-
-	private __startTimer(name: string, ms: number, repeat: boolean, callback: () => void) {
-		if (!this.#timers) {
-			this.#timers = new Map();
-		}
-		else {
-			this.__stopTimer(name);
-		}
-
-		// Weak reference only: the native timer must not keep the element alive.
-		// The callback itself is stored in #timers, held by the element,
-		// so the element remains collectable while a timer is active.
-		const ref = new WeakRef(this);	// avoid keeping a ref on this.
+		// the native timer refers to the element weakly, not to keep it alive
+		const ref = new WeakRef(this);
 
 		let tick: () => void;
 
+		// an interval calls the callback stored in #timers, and stops once the element is gone
 		if (repeat) {
 			tick = () => {
 				const self = ref.deref();
@@ -146,10 +125,13 @@ export class CoreElement<E extends EventMap = EventMap> {
 			this.#timers.set(name, {
 				cb: callback,
 				id,
-				clear( ) { clearInterval(id); }
+				clear( ) {
+					clearInterval(id);
+				}
 			});
 		}
 		else {
+			// a timeout calls its callback once, unless the element is gone
 			tick = () => {
 				const self = ref.deref();
 				if (!self) {
@@ -164,12 +146,17 @@ export class CoreElement<E extends EventMap = EventMap> {
 			this.#timers.set(name, {
 				cb: callback,
 				id: setTimeout(tick, ms),
-				clear() { clearTimeout(this.id); }
+				clear() {
+					clearTimeout(this.id);
+				}
 			});
 		}
 	}
 
-	private __stopTimer(name: string) {
+	/**
+	 * Stops the timer of that name and forgets it; nothing when there is none.
+	 */
+	#_stopTimer(name: string) {
 		const entry = this.#timers?.get(name);
 		if (entry) {
 			entry.clear();
@@ -179,46 +166,42 @@ export class CoreElement<E extends EventMap = EventMap> {
 
 	/**
 	 * Sets a timeout that executes a callback function after a specified delay.
-	 * If a timeout with the same name already exists, it will be cleared before the new one is set.
+	 * A timer (timeout or interval) of the same name is stopped before the new one is set.
 	 * @param name - A unique string identifier for this timeout.
 	 * @param ms - The delay in milliseconds before the callback is executed.
 	 * @param callback - The function to execute after the delay.
 	 */
-
 	setTimeout(name: string, ms: number, callback: () => void) {
-		this.__startTimer(name, ms, false, callback);
+		this.#_startTimer(name, ms, false, callback);
 	}
 
 	/**
-	 * Clears a previously set timeout.
+	 * Clears a previously set timeout (an interval of that name too).
 	 * @param name - The name of the timeout to clear.
 	 * @see setTimeout
 	 */
-
 	clearTimeout(name: string) {
-		this.__stopTimer(name);
+		this.#_stopTimer(name);
 	}
 
 	/**
 	 * Sets an interval that repeatedly executes a callback function after a specified delay.
-	 * If a timeout with the same name already exists, it will be cleared before the new one is set.
-	 * @param name - A unique string identifier for this timeout.
-	 * @param ms - The delay in milliseconds before the callback is executed.
-	 * @param callback - The function to execute after the delay.
+	 * A timer (timeout or interval) of the same name is stopped before the new one is set.
+	 * @param name - A unique string identifier for this interval.
+	 * @param ms - The delay in milliseconds between two calls.
+	 * @param callback - The function to execute at each tick.
 	 */
-
 	setInterval(name: string, ms: number, callback: () => void) {
-		this.__startTimer(name, ms, true, callback);
+		this.#_startTimer(name, ms, true, callback);
 	}
 
 	/**
-	 * Clears a previously set interval.
+	 * Clears a previously set interval (a timeout of that name too).
 	 * @param name - The name of the interval to clear.
 	 * @see setInterval
 	 */
-
 	clearInterval(name: string) {
-		this.__stopTimer(name);
+		this.#_stopTimer(name);
 	}
 
 	/**
@@ -226,7 +209,6 @@ export class CoreElement<E extends EventMap = EventMap> {
 	 * This stops all scheduled callbacks and removes their references.
 	 * @see setTimeout
 	 */
-	
 	clearTimeouts() {
 		if (!this.#timers) {
 			return;
@@ -241,10 +223,9 @@ export class CoreElement<E extends EventMap = EventMap> {
 	}
 
 	/**
-	 * add a cleanup function to the cleanup list
+	 * Adds a function to the ones cleanUp( ) runs once.
 	 * @see cleanUp
 	 */
-
 	addCleanup( fn : Function ) {
 		if( !this.#cleanup ) {
 			this.#cleanup = [];
@@ -254,9 +235,9 @@ export class CoreElement<E extends EventMap = EventMap> {
 	}
 
 	/**
-	 * called when element is removed from dom
-	 */ 
-
+	 * Stops all the timers, then runs the cleanup functions and empties their list. x4 calls it
+	 * when the element of a component leaves the document.
+	 */
 	cleanUp( ) {
 		this.clearTimeouts( );
 		if( this.#cleanup ) {
@@ -265,7 +246,7 @@ export class CoreElement<E extends EventMap = EventMap> {
 		}
 	}
 
-	// :: EVENTS ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### EVENTS ###############################################################################
 
 	/**
 	 * Registers an event listener for a specific event name.
@@ -275,9 +256,7 @@ export class CoreElement<E extends EventMap = EventMap> {
 	 * @param listener - The callback function to execute when the event is fired.
 	 * @returns An object containing an `off()` method to unsubscribe the listener.
 	 * @see fire
-	 * attach to an event
 	 */
-
 	on<K extends keyof E>(name: K, listener: (ev: E[K]) => void) {
 		console.assert(listener !== undefined && listener !== null);
 
@@ -301,7 +280,6 @@ export class CoreElement<E extends EventMap = EventMap> {
 	 * @see on
 	 * @see fire
 	 */
-
 	off<K extends keyof E>(name: K, listener: (ev: E[K]) => void) {
 		console.assert(listener !== undefined && listener !== null);
 
@@ -318,7 +296,6 @@ export class CoreElement<E extends EventMap = EventMap> {
 	 * @see on
 	 * @see off
 	 */
-
 	fire<K extends keyof E>(name: K, ev: E[K]) {
 		if (this.#events) {
 			this.#events.fire(name, ev);

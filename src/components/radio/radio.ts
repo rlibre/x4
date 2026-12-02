@@ -26,22 +26,20 @@ import icons from "../assets/icons"
 import "./radio.module.scss";
 
 /**
- * Checkbox events
+ * Radio events
  */
-
 interface RadioEvents extends ComponentEvents {
-	change?: EvChange;
+	change?: EvChange;		// this radio was checked by the user; value: its value
 }
 
 /**
- * Checkbox properties.
+ * Radio properties.
  */
-
 interface RadioProps extends ComponentProps {
 	label: string;
 	icon?: string;
 	name: string;	// all same names are grouped
-	value: number | string;
+	value: number | string;	// what the radio gives when it is the one checked
 	checked?: boolean;
 	change?: EventCallback<EvChange>;
 }
@@ -67,34 +65,37 @@ interface RadioProps extends ComponentProps {
  * --radio-danger-background
  * ```
  */
-
 export class Radio extends Component<RadioProps,RadioEvents> {
 	static classPrefix = "x4";
 
-	private _check: HBox;
-	private _input: Input;
-	private _label: Label;
+	#check: HBox;		// the round: the input and the icon drawn over it
+	#input: Input;		// the native radio input, carrying name and value
+	#label: Label;		// the text, a <label> for the input
 
+	/**
+	 * Builds the radio: its round, then its label.
+	 */
 	constructor( props: RadioProps ) {
 		super( props );
 
 		this.mapPropEvents( props, 'change' );
 
+		// the input and its label, bound by a unique id: a click on the text checks it
 		const inputId = makeUniqueComponentId( );
 		this.setContent( [
-			this._check = new HBox( {cls:'inner', content: [
-				this._input = new Input( { 
+			this.#check = new HBox( {cls:'inner', content: [
+				this.#input = new Input( { 
 					type:"radio", 
 					id: inputId, 
 					name: props.name, 
 					value: props.value, 
 					checked: props.checked,
 					dom_events: {
-						change: ( ) => this._on_change( ),
+						change: ( ) => this.#on_change( ),
 					}
 				}),
 			]} ),
-			this._label = new Label( { 
+			this.#label = new Label( { 
 				tag: 'label',
 				text: props.label, 
 				id: undefined, 
@@ -103,74 +104,63 @@ export class Radio extends Component<RadioProps,RadioEvents> {
 			} ),
 		])
 
-		this._check.dom.insertAdjacentHTML( "beforeend", icons.radio );
-
-		//svgLoader.load( icon ).then( svg => {
-		//	this._check.dom.insertAdjacentHTML( "beforeend", svg );
-		//	// no error because intenral data image
-		//});
+		// the drawing of the round, after the input
+		this.#check.dom.insertAdjacentHTML( "beforeend", icons.radio );
 
 		this.addDOMEvent('click', (e) => this._on_click(e));	// for outside click
 	}
 
 	/**
-	 * handle click outside label & input
+	 * A click on the radio itself, outside its label and its input, clicks the input.
 	 */
-	
 	protected _on_click( ev: MouseEvent ) {
 		if( ev.target==this.dom ) {
-			(this._input.dom as HTMLInputElement).click( );
+			(this.#input.dom as HTMLInputElement).click( );
 			ev.preventDefault();
 			ev.stopPropagation();
 		}
 	}
 
 	/**
-	 * check state changed
+	 * The input was checked by the user: fires `change` with the value of this radio.
 	 */
-
-	private _on_change() {
+	#on_change() {
 		this.fire('change', { value:this.getValue() } );
 	}
 
 	/**
-	 * check the radio
-	 * @param {boolean} ck new checked value	
+	 * Checks or unchecks the radio; no `change` event.
+	 * @param {boolean} ck new checked value
 	 */
-
 	public setCheck(ck: boolean) {
-		const d = this._input.dom as HTMLInputElement;
+		const d = this.#input.dom as HTMLInputElement;
 		d.checked = ck;
 	}
 
 	/**
-	 * change the checkbox label
-	 * @param text 
+	 * Changes the text of the radio.
 	 */
-
 	public setLabel(text: string) {
-		this._label.setText( text );
+		this.#label.setText( text );
 	}
 
 	/**
-	 * returns the radio value
+	 * Gives the value of this radio (props.value, as a string), checked or not.
 	 */
-
 	getValue( ) {
-		return this._input.getValue( );
+		return this.#input.getValue( );
 	}
 
 	/**
-	 * check the corresponding value in the item group
-	 * you can call this method on any element of the group
-	 * 
+	 * Checks the radio of the group that has this value; no `change` event.
+	 * It can be called on any radio of the group:
+	 *
 	 * ie: A, B, C, D, E
 	 * A.checkValue( "E" ) is ok, as E.CheckValue("E" )
 	 */
-
 	checkValue( vname: string ) {
 		// the radios of the group: in the form that holds this one, else in
-		// its dialog, else in the document (as a Form reads them)
+		// the document
 		const owner = getRadioOwner( this.dom );
 		const selector = `input[name="${this.props.name}"][value="${vname}"]`;
 

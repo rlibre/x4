@@ -25,29 +25,28 @@ import "./tooltips.scss"
 
 import icons from "../assets/icons"
 
+let last_hit: HTMLElement = null;		// the element whose tooltip is shown or waits; null: none
+let tooltip: Tooltip = null;			// the one tooltip popup, made at the first need
+let mouse_pos: Point = {x:0, y:0 };		// the last mouse position over last_hit, in page pixels
 
-let last_hit: HTMLElement = null;
-let tooltip: Tooltip = null;
-let mouse_pos: Point = {x:0, y:0 };
-
-const timer = new Timer( );
+const timer = new Timer( );				// "update": the delay before showing; "check": the watch of the element
 
 /**
- * the tooltips are shown once this is called: the text of the attribute "tooltip" (the prop
+ * The tooltips are shown once this is called: the text of the attribute "tooltip" (the prop
  * tooltip of a component), or the one getTip( ) of a "tip-handler" gives.
  * This text is shown as html: a text that comes from a user is escaped by the application,
  * with sanitizeHtml( text ).
  * @example
  * new Button( { label: "Open", tooltip: `Open <b>${sanitizeHtml( file.name )}</b>` } );
  */
-
 export function initTooltips( ) {
 
+	// entering an element with a tip: its tooltip comes after a delay
 	document.addEventListener( "mouseenter", ( ev: MouseEvent ) => {
 		if( ev.target===document ) {
 			return;
 		}
-		
+
 		const c = wrapDOM( ev.target as HTMLElement );
 		let tt = c.getAttribute( "tooltip" );
 		const ifx = c.queryInterface("tip-handler" ) as ITipHandler;
@@ -63,8 +62,8 @@ export function initTooltips( ) {
 
 	}, true );
 
+	// leaving that element closes it
 	document.addEventListener( "mouseleave", ( ev: MouseEvent ) => {
-		//console.log( "leave", ev.target );
 		if( last_hit && ev.target==last_hit ) {
 			last_hit = null;
 			closeTT( );
@@ -80,6 +79,7 @@ export function initTooltips( ) {
 		}
 	}, true );
 
+	// the tooltip is placed where the mouse is when it shows
 	document.addEventListener( "mousemove", ( ev: MouseEvent ) => {
 		if( last_hit ) {
 			mouse_pos = { x:ev.pageX, y:ev.pageY }
@@ -87,6 +87,10 @@ export function initTooltips( ) {
 	});
 }
 
+/**
+ * Shows text in the tooltip after 300 ms, near the mouse; rc is the element's rectangle.
+ * pt is not read: the position is the last one of the mouse.
+ */
 function showTT( text: string, rc: Rect, pt: Point ) {
 	if( !tooltip ) {
 		tooltip = new Tooltip( { } );
@@ -98,6 +102,7 @@ function showTT( text: string, rc: Rect, pt: Point ) {
 			return;
 		}
 
+		// next to the mouse; below the element while the mouse is over it
 		tooltip.setText( unsafeHtml(text) );
 
 		let y = mouse_pos.y;
@@ -105,7 +110,6 @@ function showTT( text: string, rc: Rect, pt: Point ) {
 			y = rc.bottom;
 		}
 
-		//tooltip.displayNear( rc, "top left", "bottom left", {x:0,y:4} );
 		tooltip.displayAt( mouse_pos.x+17, y+5 );
 
 		// an element removed or hidden under the mouse has no mouseleave: it is checked every second
@@ -118,6 +122,9 @@ function showTT( text: string, rc: Rect, pt: Point ) {
 	} );
 }
 
+/**
+ * Hides the tooltip, and stops the waiting show and the watch of its element.
+ */
 function closeTT( ) {
 	tooltip.show( false );
 	timer.clearTimeout( "update" );
@@ -125,15 +132,15 @@ function closeTT( ) {
 }
 
 /**
- * the element of the tooltip, not shown any more: removed from the page, or hidden
+ * true when the element of the tooltip is not shown any more: removed from the page, or hidden.
  */
-
 function isGone( el: HTMLElement ) {
 	return !el.isConnected || el.getClientRects( ).length==0;
 }
 
 /**
- * 
+ * The popup of the tooltips: a question icon, then the text.
+ *
  * @cssvar
  * ```
  * --tooltip-caption-background
@@ -147,10 +154,12 @@ function isGone( el: HTMLElement ) {
  * --tooltip-max-width
  * ```
  */
-
 class Tooltip extends Popup {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the popup, its text empty.
+	 */
 	constructor( props: PopupProps ) {
 		super( props );
 
@@ -163,9 +172,8 @@ class Tooltip extends Popup {
 	}
 
 	/**
-	 * 
+	 * Replaces the text of the tooltip; an UnsafeHtml is shown as html.
 	 */
-
 	setText( text: string|UnsafeHtml )	{
 		this.query( "#text" ).setContent( text );
 	}

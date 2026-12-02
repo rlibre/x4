@@ -24,30 +24,31 @@ import "./link.module.scss"
 /**
  * Link events
  */
-
 interface LinkEvents extends ComponentEvents {
 	click: EvClick;	// context = href
 }
 
 /**
- * 
+ * Link props
  */
-
 interface LinkProps extends ComponentProps {
 	href: string;
-	text?: string | UnsafeHtml;	// you can also use content for complexe content
+	text?: string | UnsafeHtml;	// you can also use content for complex content
 	icon?: string;
 	align?: "left" | "center" | "right";
 	click?: EventCallback<EvClick>;
 }
 
 /**
- * 
+ * An `<a>` link: an icon and a text, or the content given. A `click` handler that prevents the
+ * default stops the link from being followed.
  */
-
 export class Link extends Component<LinkProps,LinkEvents> {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the link, its label unless a content is given.
+	 */
 	constructor( props: LinkProps ) {
 		super( { tag: "a", ...props} );
 
@@ -70,10 +71,8 @@ export class Link extends Component<LinkProps,LinkEvents> {
 	}
 
 	/**
-	 * 
-	 * @param text 
+	 * Replaces the text of the label, or the whole content when the link has no label.
 	 */
-
 	setText( text: string | UnsafeHtml ) {
 		// the text of the label: its icon and alignment stay
 		const label = this.query<Label>( ":scope > .x4label" );
@@ -86,9 +85,8 @@ export class Link extends Component<LinkProps,LinkEvents> {
 	}
 
 	/**
-	 * 
+	 * Fires `click` with the href.
 	 */
-
 	protected _on_click( ev: MouseEvent ) {
 
 		const xev: EvClick = {context: this.props.href };

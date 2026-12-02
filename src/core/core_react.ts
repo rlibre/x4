@@ -31,15 +31,19 @@
 import { Component } from './component';
 import { Constructor, isString } from './core_tools';
 
-
 /**
- * x4 is reactive ?
- * hard jsx :)
+ * The JSX factory of x4: a JSX element becomes a Component.
  */
-
 export class x4_react {
 
+	/**
+	 * Builds the Component of a JSX element: an html tag name gives a plain Component on that
+	 * tag, a Component class a new instance of it; a ref [box, "name"] stores it in box.refs.name.
+	 */
 	static create_element( tag: string, props: any, ...content: any[] ): Component;
+	/**
+	 * Same, for a tag name or a Component class.
+	 */
 	static create_element<X extends Component>( tag: string | Constructor<X>, props: X["props"], ...children: any[] ) {
 
 		// ref is a JSX-only attribute: never passed to the component
@@ -51,7 +55,8 @@ export class x4_react {
 
 		let el: Component;
 
-		// --- simple html element ------------------------
+		// a tag name: a plain Component on that html tag; an "on..." attribute that names
+		// an event of window is a listener, any other an attribute
 		if( isString( tag ) ) {
 			el = new Component( { tag } );
 
@@ -69,7 +74,8 @@ export class x4_react {
 				el.setContent( content );
 			}
 		}
-		// --- Component ------------------------
+
+		// a Component class: a new instance, the children as its content
 		else {
 			// same path as object construction: <X a={1}>{kids}</X> === new X({ a: 1, content: kids })
 			el = new tag( content.length ? { ...attrs, content } : attrs );

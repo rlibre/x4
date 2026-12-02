@@ -7,14 +7,16 @@ Notes for assistants writing x4js code:
 - Everything is imported from a single entry point: `import { ... } from 'x4js'`.
 - Do not invent x4js APIs. Take exact class names, props and method signatures from the AI context file below.
 - Follow the AI guide for idiomatic code: how to build a component, pass props, wire events, and what to avoid.
+- Follow the coding rules for how each line is written: layout, comments, naming.
 - A component is created with `new Xxx( { ...props } )`, and children go in the `content` prop.
 - Start a project with `npx x4js create <name>`, then `npm run dev`.
-- The same three files are installed with the package, in `node_modules/x4js/`.
+- The same four files are installed with the package, in `node_modules/x4js/`.
 
 ## Docs
 
 - [AI context](https://raw.githubusercontent.com/rlibre/x4/main/aicontext.md): compact API reference of every class, with exact signatures, the class hierarchy and the default project files
 - [AI guide](https://raw.githubusercontent.com/rlibre/x4/main/aiguide.md): rules for writing idiomatic x4js code, with the mistakes to avoid
+- [Coding rules](https://raw.githubusercontent.com/rlibre/x4/main/aicoding.md): how the code is written, in x4 and in an application: one idea per line, braces, blank lines, comments, naming, colours of a component
 - [Command line](https://raw.githubusercontent.com/rlibre/x4/main/aicli.md): the `x4js` commands (`create`, `templates`, `dev`, `build`), the `x4.config.json` keys and troubleshooting
 - [Full text](https://x4js.org/llms-full.txt): this file, then the AI context, the AI guide and the command line in full, in one file (about 150 KB)
 - [Gallery](https://x4js.org/doc/gallery/): every component on its own page, each variation with a live demo and its TypeScript code
@@ -22,6 +24,7 @@ Notes for assistants writing x4js code:
 ## API
 
 - [API reference](https://rlibre.github.io/x4/index.html): full generated documentation of the TypeScript sources
+- [TypeScript declarations](https://cdn.jsdelivr.net/npm/x4js/types/x4.d.ts): the declarations of every module of x4 in one file (about 350 KB), made at each release, to read as a reference; also in the package, `node_modules/x4js/types/x4.d.ts`. The types of `import { ... } from 'x4js'` come from the TypeScript sources of the package
 
 ## Optional
 

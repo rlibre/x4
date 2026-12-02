@@ -14,15 +14,14 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-
 import { Component, ComponentContent, ComponentEvents, ComponentProps, EvClick, EvContextMenu, EvDblClick, EvSelectionChange } from '../../core/component';
-import { formatDate, formatDateTime, formatMoney, formatNumber, isNumber, isString, setWaitCursor, UnsafeHtml } from '../../core/core_tools';
+import { formatDate, formatDateTime, formatMoney, formatNumber, isNumber, isString, isDate, UnsafeHtml } from '../../core/core_tools';
 import { DataModel, DataStore, DataView, DataRecord, EvViewChange, SortCallback } from '../../core/core_data';
 import { EventCallback } from '../../core/core_events';
 import { kbNav } from '../../core/core_tools';
 
 import { Icon } from '../icon/icon';
-import { Image } from '../image/image'
+import { Image, ImageProps } from '../image/image'
 import { Box } from '../boxes/boxes';
 import { CSizer } from '../sizers/sizer'
 import { Viewport } from '../viewport/viewport';
@@ -33,52 +32,54 @@ import { _tr } from '../../core/core_i18n';
 
 import "./gridview.module.scss"
 
+// draws the cell of the column col_id for the record rec
 export type CellRenderer = (rec: DataRecord, col_id: any) => Component;
-export type CellClassifier = (data: any, rec: DataRecord, col: string ) => string;	// return the cell computed class
+// the classes added to a cell, from its value
+export type CellClassifier = (data: any, rec: DataRecord, col: string ) => string;
 
+// how the values of a column are shown
 type ColType = "number" | "money" | "checkbox" | "date" | "string" | "image" | "percent" | "icon" | "date-time";
 
+// from this many rows, one pixel of the vertical scroll is one row; under it, a row is its height
 const SCROLL_LIMIT = 200;
 
-
 /**
- * 
+ * A column of the grid.
  */
-
 export interface GridColumn {
-	id: any;
-	title: string | UnsafeHtml;
-	width: number;
-	fixed?: boolean;
-	flex?: number;
-	align?: 'left' | 'center' | 'right';
-	header_align?: 'left' | 'center' | 'right';
-	renderer?: CellRenderer;				// for "renderer" type
-	formatter?: (input: any) => string;	// for "custom" type
-	type?: ColType;
-	cls?: string;
-    tooltip?: boolean;  // allow tooltip for each cell of thi column
-	sortable?: boolean | SortCallback;
-	footer_val?: string;
-	classifier?: CellClassifier;
+	id: any;								// the field of the store shown; a column of no field is drawn by its renderer
+	title: string | UnsafeHtml;				// in the header
+	width: number;							// in px; computed for a flex column
+	fixed?: boolean;						// on the left, out of the horizontal scroll
+	flex?: number;							// its share of the width the other columns leave; a resize by hand sets it to 0
+	align?: 'left' | 'center' | 'right';	// of its cells
+	header_align?: 'left' | 'center' | 'right';	// of its title; left by default
+	renderer?: CellRenderer;				// draws its cells, instead of the type and the formatter
+	formatter?: (input: any) => string;		// the text of a cell from its value, instead of the type
+	type?: ColType;							// how its values are shown; a text by default
+	cls?: string;							// the class of each of its cells (.cell), in the body
+	tooltip?: boolean;  // the text of a cell as its tooltip (the types shown as a text)
+	sortable?: boolean | SortCallback;		// false: a double click does not sort it (sortCol does); a function: compares two values to sort the column
+	footer_val?: string;					// the text of its cell in the footer
+	classifier?: CellClassifier;			// the classes of a cell, from its value
 }
 
 interface GridColumnEx extends GridColumn {
-	sens?: "up" | "dn";
+	sens?: "up" | "dn";		// the view is sorted by this column: up ascending, dn descending
 }
 
 export interface GridviewEvents extends ComponentEvents {
-	click?: EvClick;
-	dblClick?: EvDblClick;
-	contextMenu?: EvContextMenu;
-	selectionChange?: EvSelectionChange;
+	click?: EvClick;						// context: the record of the row
+	dblClick?: EvDblClick;					// context: the record of the row
+	contextMenu?: EvContextMenu;			// context: the record of the row
+	selectionChange?: EvSelectionChange;	// selection: the records selected
 }
 
 export interface GridviewProps extends ComponentProps {
-	footer?: boolean | Component;
+	footer?: boolean | Component;	// true: a footer from the footer_val of the columns; a component: that footer
 	store: DataStore;
 	columns: GridColumn[];
-	emptyMsg?: string;
+	emptyMsg?: string;				// shown when the view has no row; _tr.global.empty_list by default
 
 	/**
 	 * several rows can be selected: Ctrl (Cmd on a Mac) + click adds a row or
@@ -90,18 +91,18 @@ export interface GridviewProps extends ComponentProps {
 	dblClick?: EventCallback<EvDblClick>;
 	contextMenu?: EventCallback<EvContextMenu>;
 	selectionChange?: EventCallback<EvSelectionChange>;
-	sort?: {
-		field_id: string;
-		asc?: boolean;
+	sort?: {							// the sort at start
+		field_id: string;			// the id of the column
+		asc?: boolean;				// true: ascending; else descending
 	}
 }
 
-/**
- * we can handle
- * 4_095 cols and (1_048_575-1)/2 rows (this is a chrome limitation max pixels of scrollbars )
- */
+// the grid can handle 4_095 columns and (1_048_575-1)/2 rows: a limit of Chrome, the most
+// pixels of a scroll bar
 
 /**
+ * Shows the records of a DataStore in rows and columns; only the rows in view are built.
+ *
  * @cssvar
  * ```
  * --gridview-background
@@ -132,120 +133,126 @@ export interface GridviewProps extends ComponentProps {
  * --gridview-fix-border
  * ```
  */
-
 export class Gridview<P extends GridviewProps = GridviewProps, E extends GridviewEvents = GridviewEvents> extends Component<P,E> {
 	static classPrefix = "x4";
 
-	private _dataview: DataView;
-	private _datamodel: DataModel;
+	#dataview: DataView;				// the store, filtered and sorted: the rows shown
+	#datamodel: DataModel;				// the model of the store: reads the values of the records
 
-	private _columns: GridColumnEx[];
+	#columns: GridColumnEx[];			// those of the props: their widths and their sort are kept in them
 
-	private _lock: number;
-	private _dirty: number;
+	#lock: number;						// the locks not released; above 0: nothing is drawn
+	#dirty: number;						// 1 once built: the last unlock draws the rows
 
-	private _row_height: number;
-	
-	private _left: number;
-	private _top: number;
+	#row_height: number;				// in px, from --row-height
 
-	private _body: Component;
-	private _viewport: Component;
+	#left: number;						// the horizontal scroll of the viewport, in px
+	#top: number;						// the vertical scroll of the viewport, in px (a pixel per row from SCROLL_LIMIT rows)
 
-	private _fheader: Box;	// fixed col header
-	private _hheader: Box;	// col header
-	private _vheader: Box;	// vertical row header
-	private _ffooter: Box;	// fixed footer
-	private _footer: Box;	// footer
+	#body: Component;					// holds the rows, as high as all of them
+	#viewport: Component;				// scrolls the body
 
-	private _vis_rows: Map<number, { h: Component, r: Component }>;
-	private _start: number;
-	private _end: number;
+	#fheader: Box;						// the header of the fixed columns; null: none
+	#hheader: Box;						// the header of the other columns
+	#vheader: Box;						// the fixed columns of the rows drawn
+	#ffooter: Box;						// the footer of the fixed columns; null: none
+	#footer: Box;						// the footer of the other columns
 
-	private _selection: Set<any>;	// the ids of the selected records: a row changes place when the view is sorted
-	
+	#vis_rows: Map<number, { h: Component, r: Component }>;	// the rows drawn, by index: h their fixed part (null: none), r the rest
+	#start: number;						// the index of the first row drawn
+	#end: number;						// the index after the last row that fits in the grid
 
-	// TODO: that
+	#selection: Set<any>;				// the ids of the selected records: a row changes place when the view is sorted
 
-	private _has_fixed: boolean;
-	private _has_footer: boolean;
+	#has_fixed: boolean;				// a column is fixed
+	#has_footer: boolean;				// props.footer is true: the footer is built from the columns
 
+	/**
+	 * Builds the grid and its handlers; its content is built each time it comes in the document.
+	 */
 	constructor(props: P) {
 		super(props);
 
-		this._lock = 0;
-		this._dirty = 0;
+		// nothing drawn, no row, nothing selected; the row height is read from the stylesheet later
+		this.#lock = 0;
+		this.#dirty = 0;
 
-		this._row_height = 32;
-		
-		this._left = 0;
-		this._top = 0;
+		this.#row_height = 32;
 
-		this._vis_rows = new Map();
-		this._selection = new Set();
-		this._has_fixed = false;
-		this._has_footer = props.footer===true;
+		this.#left = 0;
+		this.#top = 0;
 
-        if( props.footer instanceof Component ) {
-            props.footer.addClass( "gadget-footer packed" );
-        }
+		this.#vis_rows = new Map();
+		this.#selection = new Set();
+		this.#has_fixed = false;
+		this.#has_footer = props.footer===true;
 
-		this._columns = props.columns.map(x => x);
+		// a footer of the application gets the look of the footer of the grid
+		if( props.footer instanceof Component ) {
+			props.footer.addClass( "gadget-footer packed" );
+		}
+
+		// each column copied: the grid writes its widths, flex, sort and title in its own,
+		// the caller's stay as given (getColumns gives the grid's)
+		this.#columns = props.columns.map( x => ( { ...x } ) );
 
 		this.mapPropEvents( props, "click", "dblClick", "contextMenu", "selectionChange" );
 
+		// locked until it is in the document; focusable, for its keys
 		this.lock(true);
 		this.setAttribute("tabindex", 0);
 
+		// in the document: its content built, its rows drawn
 		this.addDOMEvent("created", () => {
 			// back in the document: the view follows its store again (see "removed")
-			if (this._dataview) {
-				this._dataview.open( );
+			if (this.#dataview) {
+				this.#dataview.open( );
 			}
 
-			this._init();
-			this._dirty = 1;
+			this.#init();
+			this.#dirty = 1;
 			this.lock(false);
 		});
 
 		// out of the document: its store must not keep the grid alive, nor redraw it
 		this.addDOMEvent("removed", () => {
-			if (this._dataview) {
-				this._dataview.close( );
+			if (this.#dataview) {
+				this.#dataview.close( );
 			}
 
 			// as before its first insertion: nothing is drawn out of the document
 			this.lock( true );
 		});
 
+		// a new size: the flex columns share the new width, the rows that fit are drawn
 		this.addDOMEvent("resized", () => {
-			this._updateFlexs( );
-			this._computeFullSize( );
-			this._update( true );
+			this.#updateFlexs( );
+			this.#computeFullSize( );
+			this.#update( true );
 		});
 
 		this.addDOMEvent( "keydown", (e) => {
-			this._on_key( e );
+			this.#on_key( e );
 		})
 
-		// the handlers of the grid itself are put once, here. _init builds what is
+		// the handlers of the grid itself are put once, here. #init builds what is
 		// inside the grid, each time it comes in the document
 
-		// WHEEL
+		// the wheel
 		this.addDOMEvent("wheel", (ev: WheelEvent) => {
 			// many rows: one pixel of the scroll bar is one row, wherever the pointer is
-			if (ev.deltaY && this._dataview && this._dataview.getCount() >= SCROLL_LIMIT) {
-				this._viewport.dom.scrollBy(0, ev.deltaY < 0 ? -1 : 1);
+			if (ev.deltaY && this.#dataview && this.#dataview.getCount() >= SCROLL_LIMIT) {
+				this.#viewport.dom.scrollBy(0, ev.deltaY < 0 ? -1 : 1);
 				ev.stopPropagation();
 				ev.preventDefault();
 			}
-			else if (this._has_fixed && ev.deltaY) {
-				// wheel on fixed part
-				//	fixed part do not have scrollbar, so we need to handle it by hand
+			else if (this.#has_fixed && ev.deltaY) {
+				// on the fixed columns, which have no scroll bar: the viewport scrolls by a row
 				let t = ev.target as Node;
+
 				while (t != this.dom) {
-					if (t == this._vheader.dom) {
-						this._viewport.dom.scrollBy(0, ev.deltaY < 0 ? -this._row_height : this._row_height);
+					if (t == this.#vheader.dom) {
+						this.#viewport.dom.scrollBy(0, ev.deltaY < 0 ? -this.#row_height : this.#row_height);
 						ev.stopPropagation();
 						ev.preventDefault();
 						break;
@@ -256,8 +263,10 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			}
 		})
 
+		// the index of the row under the pointer; undefined: none
 		const targetRow = ( e: MouseEvent ) => {
 			let el = Component.parentElement(e.target as HTMLElement, Component);
+
 			while (el && !el.hasClass("row")) {
 				el = el.parentElement();
 			}
@@ -269,8 +278,10 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			return undefined;
 		}
 
+		// true when the pointer is in a header of the columns
 		const inColHeader = ( e: MouseEvent ) => {
 			let el = Component.parentElement(e.target as HTMLElement, Component);
+
 			while (el && !el.hasClass("col-header")) {
 				el = el.parentElement();
 			}
@@ -280,103 +291,105 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 
 		// multisel, Ctrl + click: one row more, or one row less
 		const toggleRow = ( row: number ) => {
-			const id = this._dataview.getIdByIndex( row );
-			if( !this._selection.has( id ) ) {
-				this._addSelection( row );
+			const id = this.#dataview.getIdByIndex( row );
+			if( !this.#selection.has( id ) ) {
+				this.#addSelection( row );
 				return;
 			}
 
-			this._selection.delete( id );
+			this.#selection.delete( id );
 			this.queryAll(`.row[data-row="${row}"]`).forEach(el => {
 				el.removeClass("selected");
 			});
 
-			this.fire("selectionChange", { selection: this.getSelection( ) ?? [], empty: this._selection.size==0 } );
+			this.fire("selectionChange", { selection: this.getSelection( ) ?? [], empty: this.#selection.size==0 } );
 		}
 
 		// multisel, Shift + click: from the row that was selected last to this one
 		const selectTo = ( row: number ) => {
 			let last: any;
-			for (const id of this._selection) {
+
+			for (const id of this.#selection) {
 				last = id;
 			}
 
-			const from = this._dataview.indexOfId( last );
+			const from = this.#dataview.indexOfId( last );
 
-			this._clearSelection( false );
+			this.#clearSelection( false );
 
 			// the row to start from is added last: the next Shift + click starts from it too
 			if( from<0 ) {
-				this._addSelection( row, false );
+				this.#addSelection( row, false );
 			}
 			else if( from<=row ) {
 				for( let r=row; r>=from; r-- ) {
-					this._addSelection( r, false );
+					this.#addSelection( r, false );
 				}
 			}
 			else {
 				for( let r=row; r<=from; r++ ) {
-					this._addSelection( r, false );
+					this.#addSelection( r, false );
 				}
 			}
 
 			this.fire("selectionChange", { selection: this.getSelection( ), empty: false } );
 		}
 
-
-		// CLICK
+		// a click on a row selects it; with multisel, Ctrl (Cmd on a Mac) or Shift change the selection
 		this.addDOMEvent("click", (e) => {
 			const row = targetRow( e );
 			if (row!==undefined ) {
 				if( this.props.multisel && ( e.ctrlKey || e.metaKey ) ) {
 					toggleRow( row );
 				}
-				else if( this.props.multisel && e.shiftKey && this._selection.size ) {
+				else if( this.props.multisel && e.shiftKey && this.#selection.size ) {
 					selectTo( row );
 				}
+
 				// this row alone
-				else if( this._selection.size!=1 || !this._selection.has( this._dataview.getIdByIndex( row ) ) ) {
-					this._clearSelection( false );
-					this._addSelection(row);
+				else if( this.#selection.size!=1 || !this.#selection.has( this.#dataview.getIdByIndex( row ) ) ) {
+					this.#clearSelection( false );
+					this.#addSelection(row);
 				}
 
 				// once the selection is what the click made it
-				const rec = this._dataview.getByIndex( row );
+				const rec = this.#dataview.getByIndex( row );
 				this.fire( "click", { context: rec } );
 			}
+
 			// a click in a column header sorts or sizes it: what is selected stays
 			else if( !inColHeader( e ) ) {
-				this._clearSelection( true );
+				this.#clearSelection( true );
 			}
 		});
 
-		// DBLCLICK
+		// a double click on a row: selected, unless it is already, then told
 		this.addDOMEvent("dblclick", (e) => {
 			const row = targetRow( e );
 			if (row!==undefined ) {
-				if( !this._selection.has( this._dataview.getIdByIndex( row ) ) ) {
-					this._clearSelection( false );
-					this._addSelection(row);
+				if( !this.#selection.has( this.#dataview.getIdByIndex( row ) ) ) {
+					this.#clearSelection( false );
+					this.#addSelection(row);
 				}
 
 				this._on_dblclk( e, row );
 
-				const rec = this._dataview.getByIndex( row );
+				const rec = this.#dataview.getByIndex( row );
 				this.fire( "dblClick", { context: rec } );
 			}
 		});
 
-		// CONTEXT
+		// the menu on a row; the menu of the browser never shows on the grid
 		this.addDOMEvent("contextmenu", (e) => {
 			const row = targetRow( e );
 			if (row!==undefined ) {
 				// on a selected row, the menu is for all that is selected
-				if( !this._selection.has( this._dataview.getIdByIndex( row ) ) ) {
-					this._clearSelection( false );
-					this._addSelection(row);
+				if( !this.#selection.has( this.#dataview.getIdByIndex( row ) ) ) {
+					this.#clearSelection( false );
+					this.#addSelection(row);
 				}
 
-				const rec = this._dataview.getByIndex( row );
+				const rec = this.#dataview.getByIndex( row );
 				this.fire( "contextMenu", { uievent: e, context: rec } );
 			}
 
@@ -384,14 +397,15 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			e.stopPropagation( );
 		});
 
-		// MOUSE OVER
+		// with fixed columns a row is in two parts: both get the hover by hand
 		this.addDOMEvent("mouseover", (e) => {
 
-			if (!this._has_fixed) {
+			if (!this.#has_fixed) {
 				return;
 			}
 
 			let el = Component.parentElement(e.target as HTMLElement, Component);
+
 			while (el && !el.hasClass("row")) {
 				el = el.parentElement();
 			}
@@ -408,20 +422,22 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			}
 		});
 
-		// MOUSE LEAVE
+		// out of the grid: no row is hovered
 		this.addDOMEvent("mouseleave", (e) => {
 
-			if (!this._has_fixed) {
+			if (!this.#has_fixed) {
 				return;
 			}
 
 			this.queryAll(".hover").forEach(x => x.removeClass("hover"));
 		});
 
+		// multisel: Ctrl + A (Cmd + A on a Mac) selects all
 		if( props.multisel ) {
 			this.addShortcut( "Mod+A", ( ) => this.selectAll( ) );
 		}
 
+		// the store, and its sort at start
 		if (props.store) {
 			this.setStore(props.store);
 
@@ -432,14 +448,16 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * Moves the selection with the arrows up and down, Home, End and the page keys; the other keys
+	 * go on.
 	 */
-
-	private _on_key( ev: KeyboardEvent ) {
+	#on_key( ev: KeyboardEvent ) {
+		// a disabled grid lets every key go on
 		if( this.isDisabled() ) {
 			return;
 		}
 
+		// the keys it takes stop here, even with no row to go to
 		switch( ev.key ) {
 			case "ArrowDown": {
 				this.navigate( kbNav.next );
@@ -471,8 +489,9 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				break;
 			}
 
-			default:
+			default: {
 				return;
+			}
 		}
 
 		ev.preventDefault( );
@@ -480,48 +499,53 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * Selects the row sens leads to, from the first row selected, and scrolls to it; with none
+	 * selected, down goes to the first row and up to the last. false: no row to go to.
 	 */
-
 	navigate( sens: kbNav ) {
 		// no row to go to
-		if( !this._dataview || !this._dataview.getCount( ) ) {
+		if( !this.#dataview || !this.#dataview.getCount( ) ) {
 			return false;
 		}
 
 		// the row to start from: the one of the first selected record
 		let fsel = -1;
-		if( this._selection.size ) {
-			fsel = this._dataview.indexOfId( this._selection.values().next().value );
+		if( this.#selection.size ) {
+			fsel = this.#dataview.indexOfId( this.#selection.values().next().value );
 		}
 
+		// none: down, page down and home start at the first row; up, page up and end at the last
 		if( fsel<0 ) {
-			if( sens==kbNav.next || sens==kbNav.pgdn )  {
-				sens = kbNav.first;
-			}
-			else {
+			const fromLast = sens==kbNav.prev || sens==kbNav.pgup || sens==kbNav.last;
+			if( fromLast ) {
 				sens = kbNav.last;
 			}
+			else {
+				sens = kbNav.first;
+			}
 		}
 
+		// the first or the last row
 		if( sens==kbNav.first || sens==kbNav.last ) {
-			let nel = sens==kbNav.first ? 0 : this._dataview.getCount()-1;
-			this._clearSelection( false );
-			this._addSelection( nel );
-			this._scrollToIndex( nel );
+			let nel = sens==kbNav.first ? 0 : this.#dataview.getCount()-1;
+			this.#clearSelection( false );
+			this.#addSelection( nel );
+			this.#scrollToIndex( nel );
 			return true;
 		}
+		// the row above or under, when there is one
 		else if( sens==kbNav.prev || sens==kbNav.next ) {
 			let nel = sens==kbNav.next ? fsel+1 : fsel-1;
-			if( nel>=0 && nel<this._dataview.getCount() ) {
-				this._clearSelection( false );
-				this._addSelection( nel );
-				this._scrollToIndex( nel );
+			if( nel>=0 && nel<this.#dataview.getCount() ) {
+				this.#clearSelection( false );
+				this.#addSelection( nel );
+				this.#scrollToIndex( nel );
 				return true;
 			}
 		}
+		// a page: as many rows as are drawn, up to the ends of the view
 		else if( sens==kbNav.pgdn || sens==kbNav.pgup ) {
-			const pgh = this._vis_rows.size;
+			const pgh = this.#vis_rows.size;
 
 			let sby = sens==kbNav.pgdn ? pgh : -pgh;
 			let nel = fsel+sby;
@@ -529,20 +553,31 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			if( nel<0 ) {
 				nel = 0;
 			}
-			else if( nel>=this._dataview.getCount() ) {
-				nel = this._dataview.getCount()-1;
+			else if( nel>=this.#dataview.getCount() ) {
+				nel = this.#dataview.getCount()-1;
 			}
 
 			if( nel!=fsel ) {
-				this._clearSelection( false );
-				this._addSelection( nel );
+				// the row it starts from is in view: the viewport scrolls by a page, the row selected
+				// keeps its place on the screen; out of view (scrolled away): the row selected is
+				// brought into view
+				const startShown = this.#vis_rows.has( fsel );
 
-				if (this._dataview.getCount() < SCROLL_LIMIT) {
-					sby *= this._row_height;
+				this.#clearSelection( false );
+				this.#addSelection( nel );
+
+				if( startShown ) {
+					// a page in pixels; a pixel per row from SCROLL_LIMIT rows
+					if (this.#dataview.getCount() < SCROLL_LIMIT) {
+						sby *= this.#row_height;
+					}
+
+					this.#viewport.dom.scrollBy( 0, sby );
+				}
+				else {
+					this.#scrollToIndex( nel );
 				}
 
-				this._viewport.dom.scrollBy( 0, sby );
-				
 				return true;
 			}
 		}
@@ -551,43 +586,44 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * Scrolls to the row at index; block: as the block of scrollIntoView, for a row drawn.
 	 */
-
-	private _scrollToIndex( index: number, block = 'nearest' ) {
+	#scrollToIndex( index: number, block = 'nearest' ) {
 
 		// not built yet: nothing to scroll
-		if( !this._viewport ) {
+		if( !this.#viewport ) {
 			return;
 		}
 
-		// is it already visible ?
+		// drawn: brought into view
 		let rows = this.queryAll(`.row[data-row="${index}"]`);
 		if (rows.length) {
 			rows.forEach( row => {
 				row.scrollIntoView({ block: block as any } );
 			} );
 		}
-		// nope, refill
+
+		// not drawn: the viewport scrolls to put it on top, and the scroll draws it
 		else {
 			let top = index;
-			if (this._dataview.getCount() < SCROLL_LIMIT) {
-				top *= this._row_height;
+			if (this.#dataview.getCount() < SCROLL_LIMIT) {
+				top *= this.#row_height;
 			}
 
-			this._viewport.dom.scrollTo( 0, top );
+			this.#viewport.dom.scrollTo( 0, top );
 		}
 	}
 
 	/**
-	 * 
+	 * Shows the records of store, through a view of its own; null: no store. The ids selected that
+	 * the new store has are kept; the others leave the selection, with a selectionChange.
 	 */
-
 	setStore(store: DataStore) {
 
+		// a change of the view: the rows are drawn again
 		const on_change = (ev: EvViewChange) => {
-			if( !this._viewport ) {
-				// not created
+			// nothing built yet: they are drawn when it comes in the document
+			if( !this.#viewport ) {
 				return;
 			}
 
@@ -595,139 +631,100 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			if (ev.change_type != 'sort') {
 				let lost = false;
 
-				for (const id of this._selection) {
-					if (this._dataview.indexOfId( id ) < 0) {
-						this._selection.delete( id );
+				for (const id of this.#selection) {
+					if (this.#dataview.indexOfId( id ) < 0) {
+						this.#selection.delete( id );
 						lost = true;
 					}
 				}
 
 				if (lost) {
-					this.fire("selectionChange", { selection: this.getSelection( ) ?? [], empty: this._selection.size==0 } );
+					this.fire("selectionChange", { selection: this.getSelection( ) ?? [], empty: this.#selection.size==0 } );
 				}
 			}
 
-			this._updateFlexs( );
-			this._computeFullSize();
-			this._update(true);
+			// the flex columns, the size of the body, the rows
+			this.#updateFlexs( );
+			this.#computeFullSize();
+			this.#update(true);
 		}
 
 		// the previous view stops following its store
-		if (this._dataview) {
-			this._dataview.close( );
+		if (this.#dataview) {
+			this.#dataview.close( );
 		}
 
+		// a view of the new store, followed by the grid; told once as a change: drawn at once when
+		// the grid is built, the ids it does not have leave the selection
 		if (store) {
-			this._dataview = new DataView({ store: store });
-			this._datamodel = store.getModel();
-			this._dataview.on('view_change', on_change);
+			this.#dataview = new DataView({ store: store });
+			this.#datamodel = store.getModel();
+			this.#dataview.on('view_change', on_change);
+			this.#dataview.changed( );
 		}
+		// no store: no row, nothing selected
 		else {
-			this._dataview = null;
-			this._datamodel = null;
-		}
-	}
+			this.#dataview = null;
+			this.#datamodel = null;
+			this.#clearSelection( true );
 
-	/*
-	setColumns( columns: GridColumn[] ) {
-		this._columns = columns.map(x => x);
-
-		if( this.dom ) {
-			this._updateFlexs( );
-			
-			// Rebuild headers
-			if (this._fheader) {
-				const newFixedHeader = this._buildColHeader(true);
-				this._fheader.setContent(newFixedHeader.getChildren());
-				// On doit remplacer _fheader dans le DOM ou mettre à jour son contenu
-				// La méthode _buildColHeader retourne une Box.
-				// Ici, je vais simplifier en vidant et remplissant si possible, 
-				// mais Box n'a pas forcément de méthode simple pour remplacer tout le DOM interne sans casser les events.
-				// Le plus simple est de remplacer les composants header dans le DOM global du gridview.
-				
-				// Approche : on recrée les headers et on remplace les anciens
-				this._fheader.destroy();
-				this._hheader.destroy();
-				
-				this._fheader = this._buildColHeader(true);
-				this._hheader = this._buildColHeader(false);
-				
-				// Il faut réinsérer ces headers au bon endroit dans le DOM du Gridview.
-				// _init fait: 
-				// 		this.setContent([
-				//			this._fheader,
-				//			this._hheader,
-				//			this._vheader,
-				//			this._viewport,
-				//			this._ffooter,
-				//			this._footer,
-				//		]);
-				
-				// Donc on peut reconstruire le content complet
-				const content = [
-					this._fheader,
-					this._hheader,
-					this._vheader,
-					this._viewport
-				];
-				
-				if (this._has_footer) {
-					this._ffooter.destroy();
-					this._footer.destroy();
-					this._ffooter = this._buildColFooter(true);
-					this._footer = this._buildColFooter(false);
-					content.push(this._ffooter);
-					content.push(this._footer);
-				}
-				
-				this.setContent(content);
+			if( this.#viewport ) {
+				this.#computeFullSize( );
+				this.#update( true );
 			}
-
-			this._computeFullSize( );
-			this._update( true );
 		}
-	}
-	*/
-
-	getView( ): DataView {
-		return this._dataview;
 	}
 
 	/**
-	 * 
+	 * The view the grid shows: its store, filtered and sorted; none without a store.
 	 */
+	getView( ): DataView {
+		return this.#dataview;
+	}
 
+	/**
+	 * lock( true ) stops the drawing of the rows, lock( false ) ends it; the locks are counted: once
+	 * the grid is built, the last unlock draws the rows again.
+	 */
 	lock(lock: boolean) {
 		if (lock) {
-			this._lock++;
+			this.#lock++;
 		}
+
 		// an unlock too many leaves it at 0: the grid goes on drawing
-		else if (this._lock > 0) {
-			if (--this._lock == 0 && this._dirty) {
-				this._update( true );
+		else if (this.#lock > 0) {
+			if (--this.#lock == 0 && this.#dirty) {
+				this.#update( true );
 			}
 		}
 	}
 
-	private _getColCount() {
-		return this._columns.length;
-	}
-
-	private _getCol(index: number) {
-		return this._columns[index];
+	/**
+	 * The number of columns, fixed ones included.
+	 */
+	#getColCount() {
+		return this.#columns.length;
 	}
 
 	/**
-	 * 
+	 * The column at index.
 	 */
+	#getCol(index: number) {
+		return this.#columns[index];
+	}
 
-	private _buildColHeader(fixed: boolean) {
-		// row header
+	/**
+	 * Builds the header of the fixed columns (fixed) or of the others: a title, a sort mark and a
+	 * sizer per column. null: fixed, and no column is.
+	 */
+	#buildColHeader(fixed: boolean) {
 		const els: Component[] = [];
 
-		const count = this._getColCount();
+		const count = this.#getColCount();
+
+		// a cell per column of this part
 		for (let col = 0; col < count; col++) {
-			const cdata = this._getCol(col);
+			const cdata = this.#getCol(col);
 			if ((!!cdata.fixed) != fixed) {
 				continue;
 			}
@@ -736,15 +733,17 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 
 			sizer.on("stop", ( ) => {
 				// the flex columns took what was left: the body gets the width of its columns
-				this._updateFlexs( );
-				this._computeFullSize( );
+				this.#updateFlexs( );
+				this.#computeFullSize( );
 			})
 
+			// the column takes the width dragged, as its own: no more flex
 			sizer.on("resize", (ev) => {
 				const size = Math.max( ev.size, 16 );		// 16px at least: the min-width of a .cell
 				cdata.width = size;
 				cdata.flex  = 0;
 
+				// its cells follow; the body, or the fixed part, takes the width of the header
 				const cols = this.queryAll(`[data-col="${col}"]`)
 				cols.forEach(c => {
 					c.setStyleValue("width", size + "px");
@@ -753,7 +752,7 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				const rh = header.getBoundingRect();
 
 				if (!fixed) {
-					this._body.setStyleValue("width", rh.width + "px");
+					this.#body.setStyleValue("width", rh.width + "px");
 				}
 				else {
 					this.setStyleVariable("--fixed-width", rh.width + "px");
@@ -774,8 +773,8 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 
 				cdata.flex = 1;
 
-				this._updateFlexs( );
-				this._computeFullSize( );
+				this.#updateFlexs( );
+				this.#computeFullSize( );
 			});
 
 			const cell = new Component({
@@ -794,12 +793,13 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				cell.addClass( cdata.sens==="up" ? "sorted" : "sorted desc" );
 			}
 
+			// a double click, or two taps less than 300ms apart, sorts by this column
 			cell.addDOMEvent("touchend", () => {
 				const last = cell.getInternalData("touchend");
 				const now = Date.now();
 				const delta = last ? now - last : 0;
 				if (delta > 30 && delta < 300) {
-					this._sortCol(col);
+					this.#sortCol(col);
 				}
 				else {
 					cell.setInternalData("touchend", now);
@@ -807,12 +807,13 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			})
 
 			cell.addDOMEvent("dblclick", () => {
-				this._sortCol(col);
+				this.#sortCol(col);
 			});
 
 			els.push(cell);
 		}
 
+		// no fixed column: no fixed header
 		if (fixed && els.length == 0) {
 			return null;
 		}
@@ -824,61 +825,69 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * Builds the footer of the fixed columns (fixed) or of the others, a cell per column with its
+	 * footer_val. null: no footer in the props, or fixed and no column is.
 	 */
+	#buildColFooter(fixed: boolean): Box {
 
-	private _buildColFooter(fixed: boolean): Box {
+		if( !this.props.footer ) {
+			return null;
+		}
 
-        if( !this.props.footer ) {
-            return null;
-        }
+		const els: Component[] = [];
 
-        // row footer
-        const els: Component[] = [];
+		const count = this.#getColCount();
 
-        const count = this._getColCount();
-        for (let col = 0; col < count; col++) {
-            const cdata = this._getCol(col);
-            if ((!!cdata.fixed) != fixed) {
-                continue;
-            }
+		// a cell per column of this part; a double click on it sorts by its column
+		for (let col = 0; col < count; col++) {
+			const cdata = this.#getCol(col);
+			if ((!!cdata.fixed) != fixed) {
+				continue;
+			}
 
-            const cell = new Component({
-                cls: `cell`,
-                attrs: { "data-col": col },
-                style: { width: cdata.width ? cdata.width + "px" : undefined },
-                content: [
-                    new SimpleText({ text: cdata.footer_val }),
-                ]
-            });
+			const cell = new Component({
+				cls: `cell`,
+				attrs: { "data-col": col },
+				style: { width: cdata.width ? cdata.width + "px" : undefined },
+				content: [
+					new SimpleText({ text: cdata.footer_val }),
+				]
+			});
 
-            cell.addDOMEvent("dblclick", () => {
-                this._sortCol(col);
-            });
+			cell.addDOMEvent("dblclick", () => {
+				this.#sortCol(col);
+			});
 
-            els.push(cell);
-        }
+			els.push(cell);
+		}
 
-        if (fixed && els.length == 0) {
-            return null;
-        }
+		// no fixed column: no fixed footer
+		if (fixed && els.length == 0) {
+			return null;
+		}
 
-        const footer = new Box({ cls: "col-footer", content: els });
-        footer.setClass("fixed", fixed);
-        return footer;
+		const footer = new Box({ cls: "col-footer", content: els });
+		footer.setClass("fixed", fixed);
+		return footer;
 	}
 
 	/**
-	 * 
+	 * Sorts the view by the column at index col, and draws the rows again. ascending undefined:
+	 * the other way when it is sorted ascending, else ascending.
 	 */
+	#sortCol(col: number, ascending?: boolean ) {
 
-	private _sortCol(col: number, ascending?: boolean ) {
+		// sortable false: the user cannot sort the column; the code can (sortCol, props.sort)
+		const cdata = this.#getCol(col);
+		const byHand = ascending===undefined;
+		if( byHand && cdata.sortable===false ) {
+			return;
+		}
 
-		// to allow cursor
+		// later, by a named timer: the calls that come together make one sort, the last one (the
+		// handler of a double click can be called twice for one event)
 		this.setTimeout("sort", 50, () => {
 			let asc = true;
-
-			const cdata = this._getCol(col);
 
 			if( ascending===undefined ) {
 				// a double click on the sorted column reverses it
@@ -890,9 +899,12 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 
 			// one column is sorted. It is kept in the columns, not in the header: the header
 			// may not be built yet, and is built again each time the grid comes in the document
-			this._columns.forEach( c => { c.sens = undefined; } );
+			this.#columns.forEach( c => {
+				c.sens = undefined;
+			} );
 			cdata.sens = asc ? "up" : "dn";
 
+			// the mark on the header of this column alone
 			const sorted = this.queryAll(".sorted");
 			sorted.forEach(x => x.removeClass("sorted asc desc"));
 
@@ -902,6 +914,7 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				scol.setClass("desc", !asc);
 			}
 
+			// the numeric types are compared as numbers
 			let num = false;
 			switch (cdata.type) {
 				case "checkbox":
@@ -912,79 +925,81 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				}
 			}
 
-			setWaitCursor(true);
-
-			this._dataview.sort([{
+			// sorted, a function of the column as the comparison; the rows drawn again
+			this.#dataview.sort([{
 				field: cdata.id,
 				ascending: asc,
 				numeric: num,
 				callback: cdata.sortable instanceof Function ? cdata.sortable : undefined,
 			}]);
 
-			this._update(true);
+			this.#update(true);
 
-			// sorted by a double click on a header: what is selected is shown where it went
-			if( ascending===undefined && this._selection.size ) {
-				this._scrollToIndex( this._dataview.indexOfId( this._selection.values().next().value ) );
+			// sorted by hand (a double click, a double tap): what is selected is shown where it went
+			if( ascending===undefined && this.#selection.size ) {
+				this.#scrollToIndex( this.#dataview.indexOfId( this.#selection.values().next().value ) );
 			}
-
-			setWaitCursor(false);
 		});
 	}
 
 	/**
-	 * 
+	 * Sorts the view by the column whose id is colIdx (an id, not an index); nothing when no
+	 * column has it.
 	 */
-
 	sortCol( colIdx: any, ascending: boolean ) {
 
-		const idx = this._columns.findIndex( x => x.id === colIdx );
+		const idx = this.#columns.findIndex( x => x.id === colIdx );
 		if( idx>=0 ) {
-			this._sortCol( idx, ascending );
+			this.#sortCol( idx, ascending );
 		}
 	}
 
 	/**
-	 * 
+	 * The content of the cell of column for rec; null or undefined: an empty cell. The class the
+	 * classifier gives is pushed in extra_cls.
 	 */
-
-	private _renderCell(rec: DataRecord, column: GridColumnEx, extra_cls: string[] ): ComponentContent {
+	#renderCell(rec: DataRecord, column: GridColumnEx, extra_cls: string[] ): ComponentContent {
 
 		const col = column.id;
 		const type = column.type;
 
 		// a column that is not a field of the model (actions...) has only its renderer to draw it
-		if( column.renderer && isString( col ) && this._datamodel.getFieldIndex( col )<0 ) {
+		if( column.renderer && isString( col ) && this.#datamodel.getFieldIndex( col )<0 ) {
 			return column.renderer( rec, col );
 		}
 
-		let data = this._datamodel.getRaw(col, rec);
+		// no value: an empty cell
+		let data = this.#datamodel.getRaw(col, rec);
 		if (data === undefined || data === null) {
 			return null;
 		}
 
-        if( column.renderer ) {
-            const cell = column.renderer( rec, col );
-            return cell;
-        }
+		// the renderer draws the value
+		if( column.renderer ) {
+			const cell = column.renderer( rec, col );
+			return cell;
+		}
 
-		let cls = "";
+		// the class of the cell, from its value
 		if( column.classifier ) {
 			extra_cls.push( column.classifier( data, rec, col ) );
 		}
-		
+
+		// a function as value draws the cell
 		if (data instanceof Function) {
 			return data(rec, col);
 		}
-		
+
+		// the formatter gives its text
 		if( column.formatter ) {
 			return column.formatter( data );
 		}
 
+		// else the type: a component, or a text
 		switch (type) {
 			case "checkbox": {
 				if (data) {
-					return new Icon({ cls: "cell-check" + cls, iconId: icons.check });
+					return new Icon({ cls: "cell-check", iconId: icons.check });
 				}
 
 				return undefined;
@@ -992,7 +1007,8 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 
 			case "image": {
 				if (isString(data)) {
-					return new Image({ cls, src: data, fit: "scale-down" });
+					const props: ImageProps = { src: data, fit: "scale-down" };
+					return new Image( props );
 				}
 
 				return undefined;
@@ -1018,30 +1034,26 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 
 			case "percent": {
 				return new Box({
-					cls: "percent" + cls,
+					cls: "percent",
 					content: new Component({ cls: "bar", width: data + "%" })
 				});
 			}
 
 			case "icon": {
-				return new Icon({ cls, iconId: data + "" });
+				return new Icon({ iconId: data + "" });
 			}
 
 			case "date": {
-				if( isString(data) ) {
-					data = new Date( data );
-				}
-				
-				data = formatDate(data as Date);
+				// a text (as json gives it) is read as a date; a text that is not one is shown as it is
+				const date = isString( data ) ? new Date( data ) : data;
+				data = isDate( date ) ? formatDate( date ) : data + "";
 				break;
 			}
 
 			case "date-time": {
-				if( isString(data) ) {
-					data = new Date( data );
-				}
-				
-				data = formatDateTime(data as Date);
+				// the same, with the time
+				const date = isString( data ) ? new Date( data ) : data;
+				data = isDate( date ) ? formatDateTime( date ) : data + "";
 				break;
 			}
 
@@ -1051,36 +1063,42 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			}
 		}
 
-		return new Component({ 
-            tag: "span", 
-            cls, 
-            content: data,
-            tooltip: column.tooltip ? data : undefined
-        });
+		// the text in a span, as its tooltip too when the column asks
+		return new Component({
+			tag: "span",
+			content: data,
+			tooltip: column.tooltip ? data : undefined
+		});
 	}
 
 	/**
-	 * 
+	 * Builds the part of the row rowid out of the fixed columns; top: its place in the body, in px.
 	 */
-
-	private _buildRow(rowid: number, rec: DataRecord, top: number) {
+	#buildRow(rowid: number, rec: DataRecord, top: number) {
 
 		const els: Component[] = [];
-		const count = this._getColCount();
+		const count = this.#getColCount();
 
+		// a cell per column out of the fixed part: its content, its alignment, its classes
 		for (let col = 0; col < count; col++) {
-			const cdata = this._getCol(col);
+			const cdata = this.#getCol(col);
 			if (cdata.fixed) {
 				continue;
 			}
 
 			const extra: string[] = []
-			const content = this._renderCell(rec, cdata, extra );
+			const content = this.#renderCell(rec, cdata, extra );
 
 			let align: string;
 			switch (cdata.align) {
-				case "center": align = "center"; break;
-				case "right": align = "end"; break;
+				case "center": {
+					align = "center";
+					break;
+				}
+				case "right": {
+					align = "end";
+					break;
+				}
 			}
 
 			const el = new Component({
@@ -1097,51 +1115,75 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				el.addClass(cdata.type);
 			}
 
+			// the class of the column, on each of its cells
+			if (cdata.cls) {
+				el.addClass(cdata.cls);
+			}
+
 			el.setData("col", col + "");
 			el.setData("row", rowid + "")
 
 			els.push(el);
 		}
 
+		// the row at its place, with its marks
 		const rowel = new Box({ cls: "row", style: { top: top.toFixed(2) + "px" }, content: els });
-		rowel.setData("row", rowid + "");
+		this.#markRow( rowel, rowid, rec );
 
-		if (this._selection.has( this._dataview.getRecId( rec ) )) {
-			rowel.addClass("selected");
+		return rowel;
+	}
+
+	/**
+	 * The marks of a row, in the body or in the fixed part: its row, selected or not, odd or even.
+	 */
+	#markRow( rowel: Box, rowid: number, rec: DataRecord ) {
+		rowel.setData( "row", rowid + "" );
+
+		if( this.#selection.has( this.#dataview.getRecId( rec ) ) ) {
+			rowel.addClass( "selected" );
 		}
 
+		// odd and even counted from 1: the first row is odd
 		if( rowid&1 ) {
 			rowel.addClass( "even" );
 		}
 		else {
 			rowel.addClass( "odd" );
 		}
-
-		return rowel;
 	}
 
 	/**
-	 * 
+	 * Builds the part of the row rowid in the fixed columns; top: its place, in px.
 	 */
-
-	private _buildRowHeader(rowid: number, rec: DataRecord, top: number) {
+	#buildRowHeader(rowid: number, rec: DataRecord, top: number) {
 
 		const cols: Component[] = [];
-		const count = this._getColCount();
+		const count = this.#getColCount();
 
+		// a cell per fixed column: its content, its alignment, its classes
 		for (let col = 0; col < count; col++) {
-			const cdata = this._getCol(col);
+			const cdata = this.#getCol(col);
 			if (!cdata?.fixed) {
 				continue;
 			}
 
-			const content = this._renderCell(rec, cdata, [cdata.type] );
+			const extra: string[] = [];
+			const content = this.#renderCell(rec, cdata, extra );
 
 			let align = "start";
 			switch (cdata.align) {
-				default: align = "start"; break;
-				case "center": align = "center"; break;
-				case "right": align = "end"; break;
+				default: {
+					align = "start";
+					break;
+				}
+				case "center": {
+					align = "center";
+					break;
+				}
+				case "right": {
+					align = "end";
+					break;
+				}
 			}
 
 			const el = new Component({
@@ -1150,8 +1192,17 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 				content
 			});
 
+			if( extra.length ) {
+				el.addClass( extra.join(' ') );
+			}
+
 			if (cdata.type) {
 				el.addClass(cdata.type);
+			}
+
+			// the class of the column, on each of its cells
+			if (cdata.cls) {
+				el.addClass(cdata.cls);
 			}
 
 			el.setData("col", col + "");
@@ -1160,28 +1211,26 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			cols.push(el);
 		}
 
+		// the row at its place, with its marks
 		const rowel = new Box({ cls: "row", style: { top: top + "px" }, content: cols });
-		rowel.setData("row", rowid + "");
-
-		if (this._selection.has( this._dataview.getRecId( rec ) )) {
-			rowel.addClass("selected");
-		}
+		this.#markRow( rowel, rowid, rec );
 
 		return rowel;
 	}
 
 	/**
-	 * 
+	 * Shares the width of the viewport the columns without flex leave among the flex ones, by
+	 * their flex; 32px at least each.
 	 */
-
-	private _updateFlexs( ) {
+	#updateFlexs( ) {
 		let maxw = 0;
 		let flexc = 0;
 
-		const ccount = this._getColCount();
+		const ccount = this.#getColCount();
 
+		// the width of the columns without flex, the sum of the flexs
 		for (let x = 0; x < ccount; x++) {
-			const cdata = this._getCol(x);
+			const cdata = this.#getCol(x);
 
 			// the fixed columns are not in the viewport: their width is not taken from its own
 			if( cdata.fixed ) {
@@ -1196,13 +1245,14 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			}
 		}
 
+		// each flex column takes its share, and its cells follow
 		if( flexc ) {
-			const width = this._viewport.dom.clientWidth;
+			const width = this.#viewport.dom.clientWidth;
 			const delta = width - maxw;
 			const fw = delta / flexc;
 
 			for (let col = 0; col < ccount; col++) {
-				const cdata = this._getCol(col);
+				const cdata = this.#getCol(col);
 				if( !cdata.fixed && cdata.flex ) {
 					cdata.width = Math.max( cdata.flex*fw, 32 );
 
@@ -1216,22 +1266,23 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * Sizes the body to all the rows and the columns, the fixed part to its columns and to all the
+	 * rows; notes when a column is fixed.
 	 */
-
-	private _computeFullSize() {
+	#computeFullSize() {
 
 		let maxw = 0;
 		let maxfw = 0;
-		
-		const ccount = this._getColCount();
 
+		const ccount = this.#getColCount();
+
+		// the width of the fixed columns, and of the others
 		for (let x = 0; x < ccount; x++) {
-			const cdata = this._getCol(x);
+			const cdata = this.#getCol(x);
 			let w = 0;
 
 			if (cdata.fixed) {
-				this._has_fixed = true;
+				this.#has_fixed = true;
 			}
 			
 			if ( cdata.width) {
@@ -1246,132 +1297,144 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 			}
 		}
 
-		const maxr = this._dataview ? this._dataview.getCount() : 0;
+		// the height of all the rows; from SCROLL_LIMIT rows, a pixel per row plus the last page
+		// in pixels, so that the scroll ends on the last rows
+		const maxr = this.#dataview ? this.#dataview.getCount() : 0;
 		let maxh = maxr;
 
 		if (maxr < SCROLL_LIMIT) {
-			maxh *= this._row_height;
+			maxh *= this.#row_height;
 		}
 		else {
-			const height = this._body.dom.parentElement.clientHeight;
-			const npage = height / this._row_height;
-			maxh = maxr - Math.floor(npage) + npage * this._row_height;
+			const height = this.#body.dom.parentElement.clientHeight;
+			const npage = height / this.#row_height;
+			maxh = maxr - Math.floor(npage) + npage * this.#row_height;
 		}
 
+		// no row: the body fills the viewport, for the empty message
 		this.setStyleVariable("--fixed-width", maxfw + "px");
-		this._body.setStyleValue("height", maxh==0 ? "100%" : maxh + "px");
-		this._body.setStyleValue("width", maxw + "px");
-		this._vheader.setStyleValue("height", maxh + "px");
+		this.#body.setStyleValue("height", maxh==0 ? "100%" : maxh + "px");
+		this.#body.setStyleValue("width", maxw + "px");
+		this.#vheader.setStyleValue("height", maxh + "px");
 	}
 
 	/**
-	 * 
+	 * Builds what is inside the grid: the viewport and its body, the headers, the fixed part, the
+	 * footers; each time the grid comes in the document.
 	 */
+	#init() {
+		// the body of the rows, in a viewport that scrolls it
+		this.#body = new Component({ cls: "body" });
 
-	private _init() {
-		this._body = new Component({ cls: "body" });
+		this.#viewport = new Viewport({ content: this.#body });
 
-		this._viewport = new Viewport({ content: this._body });
-
+		// no footer: no room for it
 		if (!this.props.footer) {
 			this.setStyleVariable("--footer-height", "0");
 		}
 
-		// SCROLL
-		this._viewport.addDOMEvent( "scroll", (ev) => {
-			// sync horz & vert elements
-			this._left = this._viewport.dom.scrollLeft;
-			this.setStyleVariable("--left", -this._left + "px");
+		// a scroll: the headers and the fixed part follow it (--left, --top), the rows in view are drawn
+		this.#viewport.addDOMEvent( "scroll", (ev) => {
+			this.#left = this.#viewport.dom.scrollLeft;
+			this.setStyleVariable("--left", -this.#left + "px");
 
-			this._top = this._viewport.dom.scrollTop;
-			this.setStyleVariable("--top", -this._top + "px");
+			this.#top = this.#viewport.dom.scrollTop;
+			this.setStyleVariable("--top", -this.#top + "px");
 
-			//this.setTimeout( "update", 0, ( ) => this._update( ) );
-			this._update()
+			this.#update()
 		});
 
-		this._updateFlexs( );
+		// the headers, the fixed part, the footers: built from the columns, or the footer of the props
+		this.#updateFlexs( );
 
-		this._fheader = this._buildColHeader(true);
-		this._hheader = this._buildColHeader(false);
-		this._vheader = new Box({ cls: "row-header" })
+		this.#fheader = this.#buildColHeader(true);
+		this.#hheader = this.#buildColHeader(false);
+		this.#vheader = new Box({ cls: "row-header" })
 
-        let rfooter: Component = null;
-		if (this._has_footer===true ) {
-			this._ffooter = this._buildColFooter(true);
-			this._footer = this._buildColFooter(false);
+		let rfooter: Component = null;
+		if (this.#has_footer===true ) {
+			this.#ffooter = this.#buildColFooter(true);
+			this.#footer = this.#buildColFooter(false);
 		}
-        else if( this.props.footer ) {
-            rfooter = this.props.footer as Component
-        }
+		else if( this.props.footer ) {
+			rfooter = this.props.footer as Component
+		}
 
-		this.setContent([this._viewport, this._fheader, this._hheader, this._ffooter, this._footer, rfooter, this._vheader]);
+		this.setContent([this.#viewport, this.#fheader, this.#hheader, this.#ffooter, this.#footer, rfooter, this.#vheader]);
 
-		// compute misc variables
+		// the height of a row, from the stylesheet; then the sizes
 		{
 			const rh = this.getStyleVariable("--row-height");
-			this._row_height = parseInt(rh);
+			this.#row_height = parseInt(rh);
 		}
 
-		this._computeFullSize();
+		this.#computeFullSize();
 	}
 
 	/**
-	 * 
+	 * Called on a double click on the row at index row, once it is selected and before dblClick;
+	 * does nothing here: a derived class may override it.
 	 */
-
 	protected _on_dblclk( e: UIEvent, row: number ) {
-		
+
 	}
 
 	/**
-	 * 
+	 * Draws the rows in view, unless the grid is locked. force: all built again; else nothing is
+	 * done while the same rows are in view, and the rows drawn already are kept.
 	 */
+	#update(force = false) {
 
-	private _update(force = false) {
-
-		if (!this._lock) {
+		// locked: nothing is drawn
+		if (!this.#lock) {
 			const rc = this.getBoundingRect();
 
-			// rows
-			const rowc = this._dataview ? this._dataview.getCount() : 0;
+			// no row: the empty message
+			const rowc = this.#dataview ? this.#dataview.getCount() : 0;
 
-			// empty ?
 			if( rowc==0 ) {
-				this._body.setContent( new Label( { cls: "empty vertical", icon: icons.empty, text: this.props.emptyMsg ?? _tr.global.empty_list } ) );
+				this.#body.setContent( new Label( { cls: "empty vertical", icon: icons.empty, text: this.props.emptyMsg ?? _tr.global.empty_list } ) );
+
+				// no row in the fixed part either: hidden, the message takes the whole width
+				this.#vheader.clearContent( );
+				this.#vheader.addClass( "@hidden" );
 				return;
 			}
 
+			// the rows that fit in the grid, from the scroll (a pixel per row from SCROLL_LIMIT rows)
+			const mul = rowc < SCROLL_LIMIT ? this.#row_height : 1;
 
-			const mul = rowc < SCROLL_LIMIT ? this._row_height : 1;
+			const start = Math.floor(this.#top / mul);
+			const end = start + Math.ceil(rc.height / this.#row_height);
+			const hasFixed = this.#has_fixed;
 
-			const start = Math.floor(this._top / mul);
-			const end = start + Math.ceil(rc.height / this._row_height);
-			const hasFixed = this._has_fixed;
-
-			if (this._start != start || this._end != end || force) {
+			// drawn again when other rows are in view, or forced
+			if (this.#start != start || this.#end != end || force) {
 
 				const rows: Component[] = [];
 				const headers: Component[] = [];
 
+				// forced: no row drawn is kept
 				if (force) {
-					this._vis_rows.clear();
+					this.#vis_rows.clear();
 				}
 
-				let newvis: typeof this._vis_rows = new Map();
+				let newvis: Map<number, { h: Component, r: Component }> = new Map();
 
 				let y = start * mul;
-				
-				for (let row = start; row < end && row < rowc; row++, y += this._row_height) {
 
-					let el = this._vis_rows.get(row);
-					const rec = this._dataview.getByIndex(row);
+				// each row: when drawn already, moved to its place, else built; with fixed columns,
+				// its fixed part too
+				for (let row = start; row < end && row < rowc; row++, y += this.#row_height) {
+
+					let el = this.#vis_rows.get(row);
+					const rec = this.#dataview.getByIndex(row);
 
 					if (hasFixed) {
 						if (!el) {
 							el = {
-								h: this._buildRowHeader(row, rec, y),
-								r: this._buildRow(row, rec, y),
+								h: this.#buildRowHeader(row, rec, y),
+								r: this.#buildRow(row, rec, y),
 							};
 						}
 						else {
@@ -1383,7 +1446,7 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 					}
 					else {
 						if (!el) {
-							el = { h: null, r: this._buildRow(row, rec, y), };
+							el = { h: null, r: this.#buildRow(row, rec, y), };
 						}
 						else {
 							el.r.setStyleValue("top", y + "px");
@@ -1394,48 +1457,51 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 					newvis.set(row, el);
 				}
 
+				// one more empty row under the last one of the fixed part
 				if (hasFixed) {
 					headers.push(new Component({ cls: "cell-out", style: { top: y + "px" } }));
 				}
 
-				this._vis_rows = newvis;
-				this._start = start;
-				this._end = end;
+				// these rows take the place of the ones drawn; the fixed part shown only with fixed columns
+				this.#vis_rows = newvis;
+				this.#start = start;
+				this.#end = end;
 
-				this._body.setContent(rows);
+				this.#body.setContent(rows);
 
 				if (hasFixed) {
-					this._vheader.removeClass("@hidden");
-					this._vheader.setContent(headers);
+					this.#vheader.removeClass("@hidden");
+					this.#vheader.setContent(headers);
 				}
 				else {
-					this._vheader.addClass("@hidden");
+					this.#vheader.addClass("@hidden");
 				}
 			}
 		}
 	}
-	/**
-	 * 
-	 */
 
+	/**
+	 * Selects no row; no selectionChange.
+	 */
 	clearSelection( ) {
-		this._clearSelection( false );
+		this.#clearSelection( false );
 	}
 
 	/**
-	 * Select every record of the view (with multisel only).
+	 * Selects every record of the view (with multisel only).
 	 * The id of each record is kept, and selectionChange gives them all:
 	 * on a very large view this costs memory.
 	 */
-
 	selectAll( ) {
-		const count = this._dataview ? this._dataview.getCount( ) : 0;
+		// with multisel, and rows
+		const count = this.#dataview ? this.#dataview.getCount( ) : 0;
 		if( !this.props.multisel || !count ) {
 			return;
 		}
 
+		// every id, the rows drawn marked, then told
 		for( let row=0; row<count; row++ ) {
-			this._selection.add( this._dataview.getIdByIndex( row ) );
+			this.#selection.add( this.#dataview.getIdByIndex( row ) );
 		}
 
 		this.queryAll(".row").forEach(el => {
@@ -1445,27 +1511,31 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 		this.fire("selectionChange", { selection: this.getSelection( ), empty: false } );
 	}
 
-	private _clearSelection( notify: boolean ) {
-		if( !this._selection.size ) {
+	/**
+	 * Selects no row; notify: selectionChange, only when a row was selected.
+	 */
+	#clearSelection( notify: boolean ) {
+		// nothing selected: nothing to tell
+		if( !this.#selection.size ) {
 			return;
 		}
 
+		// the rows drawn unmarked, the ids dropped, then told
 		this.queryAll(".row.selected").forEach(el => {
 			el.removeClass("selected");
 		});
 
-		this._selection.clear();
+		this.#selection.clear();
 		if( notify ) {
 			this.fire("selectionChange", { selection: [], empty: true } );
 		}
 	}
 
 	/**
-	 * 
+	 * Adds the row at index rowid to the selection; notify: selectionChange, with all the selection.
 	 */
-
-	private _addSelection(rowid: number, notify = true) {
-		this._selection.add( this._dataview.getIdByIndex( rowid ) );
+	#addSelection(rowid: number, notify = true) {
+		this.#selection.add( this.#dataview.getIdByIndex( rowid ) );
 
 		const els = this.queryAll(`.row[data-row="${rowid}"]`)
 		els.forEach(el => {
@@ -1479,14 +1549,14 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * The records selected that are still in the store, in the order they were selected; null: none.
 	 */
-	
 	getSelection( ) {
 		// a record may be gone: out of the document, the grid does not follow its store
 		const recs: DataRecord[] = [];
-		for (const id of this._selection) {
-			const rec = this._dataview.getById( id );
+
+		for (const id of this.#selection) {
+			const rec = this.#dataview.getById( id );
 			if (rec) {
 				recs.push( rec );
 			}
@@ -1496,12 +1566,11 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 *
+	 * The first record selected that is still in the store; null: none.
 	 */
-
 	getFirstSel( ) {
-		for (const id of this._selection) {
-			const rec = this._dataview.getById( id );
+		for (const id of this.#selection) {
+			const rec = this.#dataview.getById( id );
 			if (rec) {
 				return rec;
 			}
@@ -1511,31 +1580,46 @@ export class Gridview<P extends GridviewProps = GridviewProps, E extends Gridvie
 	}
 
 	/**
-	 * 
+	 * Selects the record of id, with selectionChange: added to the selection with multisel, the
+	 * only one selected without; ensureVisible: scrolls to it. Nothing when it is not in the view.
 	 */
-
 	selectItem( id: any, ensureVisible = true ) {
-		const index = this._dataview.indexOfId( id );
+		const index = this.#dataview.indexOfId( id );
 		if( index>=0 ) {
-			this._addSelection( index );
+			// one row at a time without multisel, as a click: the one before leaves
+			if( !this.props.multisel ) {
+				this.#clearSelection( false );
+			}
+
+			this.#addSelection( index );
 			if( ensureVisible ) {
-				this._scrollToIndex( index );
+				this.#scrollToIndex( index );
 			}
 		}
 	}
 
 	/**
-	 * 
+	 * Changes the title of the column whose id is col_name, in its header too.
 	 */
-
 	setColTitle( col_name: any, title: string ) {
-		const col = this._columns.findIndex( x => x.id==col_name );
+		// kept in the column, for the headers built later; then in the header shown,
+		// the fixed one or the other (none before the grid is in the document)
+		const col = this.#columns.findIndex( x => x.id==col_name );
 		if( col>=0 ) {
-			this._columns[col].title = title;
-			const el = this._hheader.query<SimpleText>(`[data-col="${col}"] .title` )
-			el.setText( title );
+			this.#columns[col].title = title;
+			const el = this.query<SimpleText>( `.col-header .cell[data-col="${col}"] .title` );
+			if( el ) {
+				el.setText( title );
+			}
 		}
 	}
+
+	/**
+	 * The columns as the grid holds them: their widths of the moment (dragged by the user,
+	 * computed for the flex ones), their flex, their titles. Copies, to be kept (to save the
+	 * widths, for instance): changing them does not change the grid.
+	 */
+	getColumns( ): GridColumn[] {
+		return this.#columns.map( x => ( { ...x } ) );
+	}
 }
-
-

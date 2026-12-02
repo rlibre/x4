@@ -20,33 +20,41 @@ import { Box, BoxProps } from '../boxes/boxes';
 
 import "./form.module.scss"
 
-//type FormValue = string | number | boolean;
 export type FormValues = Record<string,any>;
 
 export interface FormProps extends BoxProps {
-	autoComplete?: boolean;
+	autoComplete?: boolean;		// false: the browser proposes no past entries in the fields
 }
 
+/**
+ * Checks the values of a form; is_valid is false when a field is not valid. It may change
+ * values: the fields show them. Returns false to refuse the values.
+ */
 type ValidationFn = ( values: FormValues, is_valid: boolean ) => boolean;
 
 /**
+ * A <form> whose named fields are read and written together by their names.
+ *
  * @cssvar
  * ```
  * --form-background
  * ```
  */
-
 export class Form<P extends FormProps = FormProps, E extends ComponentEvents = ComponentEvents> extends Box<P,E> {
 	static classPrefix = "x4";
-	
-	private validator: ValidationFn;
 
+	#validator: ValidationFn;		// checks the values in validate; none until setValidator
+
+	/**
+	 * Builds the form; the browser never sends it.
+	 */
 	constructor( props: P ) {
 		super( { tag: "form", ...props } );
 
 		// read by getValues, never sent by the browser (Enter in its only field would send it)
 		this.addDOMEvent( "submit", ( ev ) => ev.preventDefault( ) );
 
+		// flex false: the form keeps the height of its content instead of filling its parent
 		if( props.flex===false ) {
 			this.addClass( "no-flex" );
 		}
@@ -57,20 +65,20 @@ export class Form<P extends FormProps = FormProps, E extends ComponentEvents = C
 	}
 
 	/**
-	 * 
+	 * Every element of the form that has a name, as components.
 	 */
-
-	private _get_inputs( ) {
+	#get_inputs( ) {
 		return this.queryAll( "[name]" );
 	}
 
 	/**
-	 * 
+	 * Writes the values in the fields of the same name; a field whose name is not in values
+	 * is left as it is.
 	 */
-
 	setValues( values: FormValues ) {
-		const items = this._get_inputs( );
-		
+		const items = this.#get_inputs( );
+
+		// only the fields that are form elements
 		items.forEach( x => {
 			const ifx = x.queryInterface( "form-element" ) as IFormElement;
 			
@@ -85,13 +93,13 @@ export class Form<P extends FormProps = FormProps, E extends ComponentEvents = C
 	}
 
 	/**
-	 * 
+	 * Reads the values of the fields, by their names; no check is made.
 	 */
-
 	getValues<T extends FormValues = FormValues>( ): T {
 		const result: any = {}
-		const items = this._get_inputs( );
+		const items = this.#get_inputs( );
 
+		// only the fields that are form elements; the radios of a group give the same value
 		items.forEach( x => {
 			const ifx = x.queryInterface( "form-element" ) as IFormElement;
 			
@@ -105,9 +113,8 @@ export class Form<P extends FormProps = FormProps, E extends ComponentEvents = C
 	}
 
 	/**
-	 * 
+	 * Lets the browser propose past entries in the fields, or not.
 	 */
-
 	setAutoComplete( on = true ) {
 		// on the <form>: its fields without an autocomplete of their own follow it,
 		// those added later too
@@ -115,29 +122,29 @@ export class Form<P extends FormProps = FormProps, E extends ComponentEvents = C
 	}
 
 	/**
-	 * 
+	 * Sets the function that checks the values in validate; from then on, the form is
+	 * validated each time a field loses the focus.
 	 */
-
 	setValidator( validator: ValidationFn ) {
 
 		// focusout: once, the first time
-		if( !this.validator ) {
-			// validation en live des valeurs
-			// disable du bouton ok si pas bon
+		if( !this.#validator ) {
+			// live validation of the values; its result is not used
 			this.addDOMEvent( "focusout", ( ) => this.validate() );
 		}
 
-		this.validator = validator;
+		this.#validator = validator;
 	}
 
 	/**
-	 * 
+	 * Reads and checks the values: null when the validator refuses them or, without a
+	 * validator, when a field is not valid.
 	 */
-
 	validate( ): FormValues {
 
-		const items = this._get_inputs( );
-		
+		// the values, and whether every field is valid
+		const items = this.#get_inputs( );
+
 		let result: FormValues = {};
 		let is_valid = true;
 
@@ -153,9 +160,10 @@ export class Form<P extends FormProps = FormProps, E extends ComponentEvents = C
 			}
 		}
 
-		if( this.validator ) {
+		// a validator decides, on a copy it may change; the values it changed go back to the fields
+		if( this.#validator ) {
 			let new_values = {...result};
-			if( !this.validator( new_values, is_valid ) ) {
+			if( !this.#validator( new_values, is_valid ) ) {
 				return null;
 			}
 
@@ -179,4 +187,3 @@ export class Form<P extends FormProps = FormProps, E extends ComponentEvents = C
 		return result;
 	}
 }
-

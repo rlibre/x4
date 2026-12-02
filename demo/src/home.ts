@@ -44,7 +44,7 @@ export class HomePage extends VBox<HomePageProps> {
 
 			new Label( { cls: "section", text: t.start } ),
 			new SimpleText( { cls: "text", text: t.start_text } ),
-			new Component( { tag: "pre", content: "npx x4js create my-app\ncd my-app\nnpm run dev" } ),
+			new Component( { tag: "pre", cls: "code", content: "npx x4js create my-app\ncd my-app\nnpm run dev" } ),
 			this.makeLink( t.guide, GETTING_STARTED ),
 
 			new Label( { cls: "section", text: t.components } ),

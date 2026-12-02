@@ -5,7 +5,7 @@
  *   /    \____   _|  
  *  /__/\__\   |_|
  * 
- * @file x4-doc.ts
+ * @file x4doc.ts
  * @author Etienne Cochard 
  * 
  * @copyright (c) 2026 R-libre ingenierie
@@ -14,9 +14,9 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-
 /**
- * do not use, only to generate full x4documentation
+ * Not for applications: x4 and the components imported from their own files, gathered to
+ * generate the full documentation of x4.
  */
 
 export * from "./x4.js"

@@ -1,3 +1,20 @@
+/**
+ *  ___  ___ __
+ *  \  \/  /  / _
+ *   \    /  /_| |_
+ *   /    \____   _|
+ *  /__/\__\   |_|
+ *
+ * @file icons.ts
+ * @author Etienne Cochard
+ *
+ * @copyright (c) 2026 R-libre ingenierie
+ *
+ * Use of this source code is governed by an MIT-style license
+ * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
+ **/
+
+// The icons of the components of x4, as svg text.
 
 const x4icons = {
 	check: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 7" fill="none" aria-hidden="true"><path fill="currentColor" d="M0.82 2.89L3.59 5.46L9.17 0.14L9.86 0.87L3.61 6.84L0.14 3.63Z"/></svg>`,
@@ -13,7 +30,7 @@ const x4icons = {
 	danger: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M1 8A7 7 0 1 1 15 8A7 7 0 1 1 1 8Z"/><g class="mark" fill="#fff"><path d="M7.5 4h1v4.5h-1z"/><path d="M7.35 11A0.65 0.65 0 1 1 8.65 11A0.65 0.65 0 1 1 7.35 11Z"/></g></svg>`,
 	loading: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path opacity=".4" d="M1.5 8A6.5 6.5 0 1 1 14.5 8A6.5 6.5 0 1 1 1.5 8ZM2.5 8A5.5 5.5 0 1 0 13.5 8A5.5 5.5 0 1 0 2.5 8Z"/><path d="M8 1.5A6.5 6.5 0 0 1 14.5 8H13.5A5.5 5.5 0 0 0 8 2.5Z"/></svg>`,
 	close_box: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 2.79L13.21 12.5L12.5 13.21L2.79 3.5ZM13.21 3.5L3.5 13.21L2.79 12.5L12.5 2.79Z"/></svg>`,
-	// a triangle to the right: a menu item that opens a sub menu
+	// a triangle pointing to the right
 	caret: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 3.5L11.5 8L5.5 12.5Z"/></svg>`,
 	// a triangle, a "!" in white on it (class mark)
 	warning: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1L15 14.5L1 14.5Z"/><g class="mark" fill="#fff"><path d="M7.5 5.5h1v4.5h-1z"/><path d="M7.35 12.2A0.65 0.65 0 1 1 8.65 12.2A0.65 0.65 0 1 1 7.35 12.2Z"/></g></svg>`,

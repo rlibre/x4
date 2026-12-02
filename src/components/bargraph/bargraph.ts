@@ -33,9 +33,11 @@ const PEAK_HOLD = 1000;		// ms the peak stays
 const PEAK_FALL = 1500;		// ms to fall the whole range
 
 export interface BargraphProps extends Omit<CanvasProps, "paint" | "paint_cb" | "clear"> {
+	/** the value at start, min by default */
 	value?: number;
-	/** 0 to 100 by default */
+	/** the value of no segment lit, 0 by default */
 	min?: number;
+	/** the value of all the segments lit, 100 by default */
 	max?: number;
 	/** the segments go up from the bottom; else from the left */
 	vertical?: boolean;
@@ -46,22 +48,22 @@ export interface BargraphProps extends Omit<CanvasProps, "paint" | "paint_cb" | 
 	colors?: string[];
 	/** the segments that start at this value or above have the overshoot color (alert); the colors go under it */
 	overshoot?: number;
-	/** the bar goes up quickly and down slowly, in a few frames; false: at once (true by default) */
+	/** the bar goes up quickly and down slowly, in a few frames; false: it jumps to the value at the next frame (true by default) */
 	animated?: boolean;
 	/** the highest segment reached stays lit a second, then falls */
 	peak?: boolean;
 }
 
 /**
- * a bar of segments, lit from min up to the value (a level meter), drawn in a canvas.
- *
- * @example
- * new Bargraph( { vertical: true, overshoot: 85, peak: true } )
- * meter.setValue( level )		// as often as needed
- * each segment has the color of its place between the colors; an unlit one, a trace of it.
+ * A bar of segments, lit from min up to the value (a level meter), drawn in a canvas.
+ * Each segment has the color of its place between the colors; an unlit one, a trace of it.
  *
  * setValue can be called many times a second: the bars are drawn once a frame, all together,
  * and only when a segment changes.
+ *
+ * @example
+ * const meter = new Bargraph( { vertical: true, overshoot: 85, peak: true } );
+ * meter.setValue( level );		// as often as needed
  *
  * @cssvar
  * ```
@@ -73,165 +75,224 @@ export interface BargraphProps extends Omit<CanvasProps, "paint" | "paint_cb" | 
  * --bargraph-gap
  * ```
  */
-
 export class Bargraph extends Canvas<BargraphProps> {
 	static classPrefix = "x4";
 
-	private _value = 0;			// the value given
-	private _shown = 0;			// the value drawn: it goes to _value when animated
-	private _peak = 0;			// the peak drawn
-	private _peakTime = 0;
+	#value = 0;			// the value given
+	#shown = 0;			// the value drawn: it goes to #value when animated
+	#peak = 0;			// the value of the peak drawn
+	#peakTime = 0;		// when the peak was reached last (frame time, ms)
 
 	// what is drawn: the counts of segments
-	private _lit = 0;
-	private _peakLit = 0;
+	#lit = 0;			// the count of segments lit by the value
+	#peakLit = 0;		// the count up to the peak: its last segment is lit; 0: none
 
 	// the colors of the segments, read from the css; null: to read again
-	private _on: string[] = null;
-	private _off: string[] = null;
-	private _theme = "";		// the theme of the colors read
-	private _gap = 2;
+	#on: string[] = null;	// the color of each segment lit
+	#off: string[] = null;	// the color of each segment unlit
+	#theme = "";			// the theme of the colors read
+	#gap = 2;				// the gap between two segments, in css pixels
 
+	/**
+	 * Builds the bar at props.value (min by default), without animation.
+	 */
 	constructor( props: BargraphProps ) {
 		super( props );
 
+		// the css turns the bar
 		if( props.vertical ) {
 			this.addClass( 'vertical' );
 		}
 
+		// a meter for the screen readers
 		this.setAttribute( "role", "meter" );
 
-		this._value = this._shown = this._peak = props.value ?? this._min( );
-		this._aria( );
-		this._count( );
+		// the bar and the peak start at the value, still
+		this.#value = this.#shown = this.#peak = props.value ?? this.#min( );
+		this.#aria( );
+		this.#count( );
 	}
 
-	private _min( ) { return this.props.min ?? 0; }
-	private _max( ) { return this.props.max ?? 100; }
-	private _segments( ) { return Math.max( 1, this.props.segments ?? 20 ); }
-
-	private _aria( ) {
-		this.setAria( "aria-valuemin", this._min( ) );
-		this.setAria( "aria-valuemax", this._max( ) );
-		this.setAria( "aria-valuenow", this._value );
+	/**
+	 * The value of no segment lit: props.min, 0 by default.
+	 */
+	#min( ) {
+		return this.props.min ?? 0;
 	}
 
-	// :: animation: one loop for all the bargraphs, while one of them moves :::::::
+	/**
+	 * The value of all the segments lit: props.max, 100 by default.
+	 */
+	#max( ) {
+		return this.props.max ?? 100;
+	}
 
-	private static _moving = new Set<Bargraph>( );
-	private static _raf = 0;
-	private static _last = 0;
+	/**
+	 * The count of segments: props.segments, 20 by default, at least 1.
+	 */
+	#segments( ) {
+		return Math.max( 1, this.props.segments ?? 20 );
+	}
 
-	private static _tick( now: number ) {
-		const dt = Bargraph._last ? Math.min( now - Bargraph._last, 100 ) : 16.7;
-		Bargraph._last = now;
-		Bargraph._raf = 0;
+	/**
+	 * Gives the range and the value to the screen readers.
+	 */
+	#aria( ) {
+		this.setAria( "aria-valuemin", this.#min( ) );
+		this.setAria( "aria-valuemax", this.#max( ) );
+		this.setAria( "aria-valuenow", this.#value );
+	}
 
-		for( const b of Bargraph._moving ) {
-			if( !b._step( now, dt ) ) {
-				Bargraph._moving.delete( b );
+	// ### animation: one loop for all the bargraphs, while one of them moves ######
+
+	static #moving = new Set<Bargraph>( );	// the bargraphs whose bar still moves
+	static #raf = 0;						// the frame asked; 0: none
+	static #last = 0;						// the time of the last frame (ms); 0: the loop is stopped
+
+	/**
+	 * A frame of the loop: moves each bargraph that moves, asks for another frame while one
+	 * of them still moves. now: the time of the frame, in ms.
+	 */
+	static #tick( now: number ) {
+		// the time since the last frame, at most 100 ms; the first one counts as a frame at 60 Hz
+		const dt = Bargraph.#last ? Math.min( now - Bargraph.#last, 100 ) : 16.7;
+		Bargraph.#last = now;
+		Bargraph.#raf = 0;
+
+		// a bargraph that stopped leaves the loop
+		for( const b of Bargraph.#moving ) {
+			if( !b.#step( now, dt ) ) {
+				Bargraph.#moving.delete( b );
 			}
 		}
 
-		if( Bargraph._moving.size ) {
-			Bargraph._raf = requestAnimationFrame( Bargraph._tick );
+		// another frame while one moves; else the loop stops
+		if( Bargraph.#moving.size ) {
+			Bargraph.#raf = requestAnimationFrame( Bargraph.#tick );
 		}
 		else {
-			Bargraph._last = 0;
+			Bargraph.#last = 0;
 		}
 	}
 
-	private _animate( ) {
-		Bargraph._moving.add( this );
-		if( !Bargraph._raf ) {
-			Bargraph._raf = requestAnimationFrame( Bargraph._tick );
+	/**
+	 * Puts the bargraph in the loop, and starts the loop if it is stopped.
+	 */
+	#animate( ) {
+		Bargraph.#moving.add( this );
+		if( !Bargraph.#raf ) {
+			Bargraph.#raf = requestAnimationFrame( Bargraph.#tick );
 		}
 	}
 
-	// a frame: false when it does not move anymore
-	private _step( now: number, dt: number ) {
-		const range = Math.abs( this._max( ) - this._min( ) ) || 1;
-		const delta = this._value - this._shown;
+	/**
+	 * Moves the bar and the peak by one frame of dt ms (now: the time of the frame) and draws
+	 * them if a segment changed; false when they do not move anymore.
+	 */
+	#step( now: number, dt: number ) {
+		// the range, never 0: the end of the move and the fall of the peak are measured on it
+		const range = Math.abs( this.#max( ) - this.#min( ) ) || 1;
+		const delta = this.#value - this.#shown;
 
+		// not animated: the value is drawn at this frame
 		if( this.props.animated===false ) {
-			this._shown = this._value;
+			this.#shown = this.#value;
 		}
 		else {
 			// up quickly, down slowly: as a level meter
-			this._shown += delta * ( 1 - Math.pow( delta>0 ? 0.5 : 0.8, dt/16.7 ) );
-			if( Math.abs( this._value - this._shown ) < range/1000 ) {
-				this._shown = this._value;
+			this.#shown += delta * ( 1 - Math.pow( delta>0 ? 0.5 : 0.8, dt/16.7 ) );
+			if( Math.abs( this.#value - this.#shown ) < range/1000 ) {
+				this.#shown = this.#value;
 			}
 		}
 
-		let moving = this._shown!==this._value;
+		let moving = this.#shown!==this.#value;
 
+		// the peak follows the bar up; it stays PEAK_HOLD ms, then falls down to the bar
 		if( this.props.peak ) {
-			if( this._shown>=this._peak ) {
-				this._peak = this._shown;
-				this._peakTime = now;
+			if( this.#shown>=this.#peak ) {
+				this.#peak = this.#shown;
+				this.#peakTime = now;
 			}
-			else if( now - this._peakTime > PEAK_HOLD ) {
-				this._peak = Math.max( this._shown, this._peak - range * dt / PEAK_FALL );
+			else if( now - this.#peakTime > PEAK_HOLD ) {
+				this.#peak = Math.max( this.#shown, this.#peak - range * dt / PEAK_FALL );
 			}
 
-			moving ||= this._peak>this._shown;
+			moving ||= this.#peak>this.#shown;
 		}
 
-		if( this._count( ) ) {
+		// drawn only when a segment changes
+		if( this.#count( ) ) {
 			this.redraw( );
 		}
 
 		return moving;
 	}
 
-	// the counts of segments lit; true when they changed
-	private _count( ) {
-		const min = this._min( );
-		const max = this._max( );
-		const n = this._segments( );
+	/**
+	 * Computes the counts of segments lit by the bar and up to the peak; true when they changed.
+	 */
+	#count( ) {
+		// a value as a count of segments, kept in the range; 0 when max is not above min
+		const min = this.#min( );
+		const max = this.#max( );
+		const n = this.#segments( );
 		const at = ( v: number ) => max>min ? Math.round( clamp( (v-min) / (max-min), 0, 1 ) * n ) : 0;
 
-		const lit = at( this._shown );
-		const peak = this.props.peak ? at( this._peak ) : 0;
+		const lit = at( this.#shown );
+		const peak = this.props.peak ? at( this.#peak ) : 0;
 
-		if( lit==this._lit && peak==this._peakLit ) {
+		if( lit==this.#lit && peak==this.#peakLit ) {
 			return false;
 		}
 
-		this._lit = lit;
-		this._peakLit = peak;
+		// kept for the drawing
+		this.#lit = lit;
+		this.#peakLit = peak;
 		return true;
 	}
 
-	// :: colors ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### colors ###################################################################
 
-	private _recolor( ) {
-		this._on = null;
+	/**
+	 * Draws again, with the colors read again from the css.
+	 */
+	#recolor( ) {
+		this.#on = null;
 		this.redraw( );
 	}
 
-	// the variables as the bargraph sees them: a box may give its own
-	private _readColors( ) {
+	/**
+	 * Reads the colors of the segments and the gap from the css variables, as the bargraph sees
+	 * them: a box around it may give its own.
+	 */
+	#readColors( ) {
+		// var( --name ) in a color is replaced by its value here; copy: mix changes the color it is called on
 		const style = getComputedStyle( this.dom );
-		this._theme = Application.getTheme( );
+		this.#theme = Application.getTheme( );
 		const read = ( value: string ) => new Color( value.replace( /var\(\s*(--[\w-]+)\s*\)/g, ( _, name ) => style.getPropertyValue( name ).trim( ) ) );
-		const copy = ( c: Color ) => { const x = c.toRgb( ); return new Color( x.red, x.green, x.blue, x.alpha ); };
+		const copy = ( c: Color ) => {
+			const x = c.toRgb( );
+			return new Color( x.red, x.green, x.blue, x.alpha );
+		};
 
-		const n = this._segments( );
-		const min = this._min( );
-		const size = ( this._max( ) - min ) / n;
+		// the part of the range of one segment
+		const n = this.#segments( );
+		const min = this.#min( );
+		const size = ( this.#max( ) - min ) / n;
 		const overshoot = this.props.overshoot;
 
 		// the segments under the overshoot: the colors are spread on them only
 		let low = n;
 		if( overshoot!==undefined ) {
 			low = 0;
+
 			while( low<n && min + low*size < overshoot ) {
 				low++;
 			}
 		}
 
+		// the colors given, the overshoot, the unlit one (15% of the lit color by default)
 		const stops = ( this.props.colors?.length ? this.props.colors : accentStops ).map( read );
 		const over = read( "var(--bargraph-overshoot)" );
 		const off = read( "var(--bargraph-off)" );
@@ -249,30 +310,35 @@ export class Bargraph extends Canvas<BargraphProps> {
 			return copy( stops[k] ).mix( stops[k+1], at-k );
 		};
 
-		this._on = [];
-		this._off = [];
+		// each segment: its place between the colors, or the overshoot; disabled, the disabled color
+		this.#on = [];
+		this.#off = [];
 
 		for( let i=0; i<n; i++ ) {
 			const on = i<low ? colorAt( low>1 ? i/(low-1) : 0 ) : copy( over );
 
 			// a trace of its color
-			this._off.push( copy( off ).mix( on, offMix ).toRgbString( true ) );
-			this._on.push( ( disabled ?? on ).toRgbString( true ) );
+			this.#off.push( copy( off ).mix( on, offMix ).toRgbString( true ) );
+			this.#on.push( ( disabled ?? on ).toRgbString( true ) );
 		}
 
-		this._gap = parseFloat( style.getPropertyValue( "--bargraph-gap" ) ) || 0;
+		this.#gap = parseFloat( style.getPropertyValue( "--bargraph-gap" ) ) || 0;
 	}
 
-	// :: drawing :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### drawing ##################################################################
 
-	// in pixels of the screen, not of the page: the segments stay sharp at any zoom.
-	// the theme has no event: it is compared at each drawing (a bargraph that does not move
-	// keeps the colors it has until it is drawn again: refresh)
+	/**
+	 * Draws the segments in pixels of the screen, not of the page: they stay sharp at any zoom.
+	 * The theme has no event: it is compared at each drawing (a bargraph that does not move
+	 * keeps the colors it has until it is drawn again: refresh).
+	 */
 	protected override paint( ctx: CanvasEx ) {
-		if( !this._on || this._theme!=Application.getTheme( ) ) {
-			this._readColors( );
+		// the colors, read again after a change or with a new theme
+		if( !this.#on || this.#theme!=Application.getTheme( ) ) {
+			this.#readColors( );
 		}
 
+		// no scale: one unit is one pixel of the canvas
 		const canvas = this.canvas.dom as HTMLCanvasElement;
 		const W = canvas.width;
 		const H = canvas.height;
@@ -280,17 +346,20 @@ export class Bargraph extends Canvas<BargraphProps> {
 		ctx.setTransform( 1, 0, 0, 1, 0, 0 );
 		ctx.clearRect( 0, 0, W, H );
 
+		// the gap in pixels of the screen too
 		const vertical = !!this.props.vertical;
-		const n = this._on.length;
-		const gap = Math.round( this._gap * ( window.devicePixelRatio || 1 ) );
+		const n = this.#on.length;
+		const gap = Math.round( this.#gap * ( window.devicePixelRatio || 1 ) );
 		const len = vertical ? H : W;
 
+		// segment i goes from a to b, the gaps spread evenly, the last one ends on the edge;
+		// the last segment up to the peak is lit too. Vertical: from the bottom
 		for( let i=0; i<n; i++ ) {
 			const a = Math.round( i * (len+gap) / n );
 			const b = Math.round( (i+1) * (len+gap) / n ) - gap;
-			const lit = i<this._lit || i==this._peakLit-1;
+			const lit = i<this.#lit || i==this.#peakLit-1;
 
-			ctx.fillStyle = lit ? this._on[i] : this._off[i];
+			ctx.fillStyle = lit ? this.#on[i] : this.#off[i];
 
 			if( vertical ) {
 				ctx.fillRect( 0, H-b, W, b-a );
@@ -301,62 +370,81 @@ export class Bargraph extends Canvas<BargraphProps> {
 		}
 	}
 
-	// :: api :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### api ######################################################################
 
 	/**
-	 * drawn at the next frame: call it as often as needed
+	 * Sets the value; the bar moves to it from the next frame: call it as often as needed.
 	 */
-
 	setValue( v: number ) {
-		this._value = v;
+		this.#value = v;
 		this.setAria( "aria-valuenow", v );
-		this._animate( );
+		this.#animate( );
 	}
 
+	/**
+	 * The value set last, not the one drawn while the bar moves.
+	 */
 	getValue( ) {
-		return this._value;
+		return this.#value;
 	}
 
+	/**
+	 * Changes the value of no segment lit, and draws again.
+	 */
 	setMin( min: number ) {
 		this.props.min = min;
-		this._changed( );
-	}
-
-	setMax( max: number ) {
-		this.props.max = max;
-		this._changed( );
-	}
-
-	setColorStops( colors: string[] ) {
-		this.props.colors = colors;
-		this._changed( );
-	}
-
-	/** undefined: no overshoot */
-	setOvershoot( overshoot: number ) {
-		this.props.overshoot = overshoot;
-		this._changed( );
+		this.#changed( );
 	}
 
 	/**
-	 * read the colors again and draw: after a change of the css variables, of the theme
+	 * Changes the value of all the segments lit, and draws again.
 	 */
-
-	refresh( ) {
-		this._recolor( );
+	setMax( max: number ) {
+		this.props.max = max;
+		this.#changed( );
 	}
 
-	// disabled: the segments lit take the disabled color
+	/**
+	 * Changes the colors from min to max (as props.colors), and draws again.
+	 */
+	setColorStops( colors: string[] ) {
+		this.props.colors = colors;
+		this.#changed( );
+	}
+
+	/**
+	 * Changes the value from which the segments have the overshoot color, and draws again;
+	 * undefined: no overshoot.
+	 */
+	setOvershoot( overshoot: number ) {
+		this.props.overshoot = overshoot;
+		this.#changed( );
+	}
+
+	/**
+	 * Reads the colors again and draws: after a change of the css variables, of the theme.
+	 */
+	refresh( ) {
+		this.#recolor( );
+	}
+
+	/**
+	 * Enables or disables the bargraph; disabled, the segments lit take the disabled color.
+	 */
 	override enable( ena = true ): this {
 		super.enable( ena );
-		this._recolor( );
+		this.#recolor( );
 		return this;
 	}
 
-	private _changed( ) {
-		this._aria( );
-		this._on = null;
-		this._count( );
+	/**
+	 * After a change of the props: the range for the screen readers, the colors and the counts
+	 * again, then draws.
+	 */
+	#changed( ) {
+		this.#aria( );
+		this.#on = null;
+		this.#count( );
 		this.redraw( );
 	}
 }

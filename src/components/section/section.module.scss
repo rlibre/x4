@@ -1,0 +1,90 @@
+/**
+ *  ___  ___ __
+ *  \  \/  /  / _
+ *   \    /  /_| |_
+ *   /    \____   _|
+ *  /__/\__\   |_|
+ *
+ * @file section.module.scss
+ * @author Etienne Cochard
+ *
+ * @copyright (c) 2026 R-libre ingenierie
+ *
+ * Use of this source code is governed by an MIT-style license
+ * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
+ **/
+
+@use "../shared.scss";
+
+:root {
+	--section-border: var( --border );
+	--section-header-background: var( --background-secondary );
+	--section-title-color: var( --text-primary );
+	--section-summary-color: var( --text-secondary );
+	--section-drop-color: var( --accent-background );
+}
+
+.x4section {
+	border: 1px solid var( --section-border );
+	border-radius: 4px;
+	// what is wider than the section is cut, not spilled over its parent
+	overflow: hidden;
+	flex-shrink: 0;
+
+	& > .header {
+		align-items: center;
+		gap: 6px;
+		padding: 4px 8px;
+		cursor: pointer;
+		background-color: var( --section-header-background );
+
+		.chevron {
+			width: 12px;
+			height: 12px;
+			min-width: 12px;
+			transition: transform 0.15s;
+		}
+
+		.title {
+			font-weight: bold;
+			color: var( --section-title-color );
+		}
+
+		.summary {
+			color: var( --section-summary-color );
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.tools {
+			align-items: center;
+			gap: 4px;
+			cursor: default;
+		}
+	}
+
+	// the chevron points down when open, to the right when folded
+	&.folded > .header .chevron {
+		transform: rotate( -90deg );
+	}
+
+	// draggable: where a dragged section would go, a line above or under this one;
+	// the one dragged, faded
+	&.drop-before {
+		box-shadow: 0 -3px 0 var( --section-drop-color );
+	}
+
+	&.drop-after {
+		box-shadow: 0 3px 0 var( --section-drop-color );
+	}
+
+	&:has( > .header.dragging ) {
+		opacity: 0.5;
+	}
+
+	& > .body {
+		padding: 8px;
+		gap: 6px;
+	}
+}

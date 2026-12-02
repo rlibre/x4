@@ -14,7 +14,6 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-//import { EventCallback } from '../../core/core_events';
 import { Component, ComponentEvents, makeUniqueComponentId } from '../../core/component';
 import { UnsafeHtml } from '../../core/core_tools';
 
@@ -27,48 +26,26 @@ import "./textedit.module.scss";
 //@todo: disabled
 
 /**
- * 
+ * The props of the input, by its type: text, number, date or time.
  */
-
 type TextEditInputs = TextInputProps | NumberProps | DateProps | TimeProps;
 
 export interface TextEditBase {
 	label: string | UnsafeHtml;
-	labelWidth?: number;
-	inputWidth?: number;		
-	inputId?: string;
-	inputGadgets?: Component[];
-	inputAttrs?: any;
+	labelWidth?: number;			// width of the label part
+	inputWidth?: number;			// width of the input
+	inputId?: string;				// id of the input, that the label points to; none: a unique one
+	inputGadgets?: Component[];		// components after the input, in its box (buttons...)
+	inputAttrs?: any;				// HTML attributes set on the input
 }
 
 export type TextEditProps = TextEditInputs & TextEditBase;
 
-/*
-not enougth precise
-interface TextEditProps extends InputProps {
-	label: string | UnsafeHtml;
-	labelWidth?: number;
-	editWidth?: number;		
-	inputId?: string;
-
-	type?: "text" | "email" | "password" | "date" | "number" | "time";
-	name?: string;
-	readonly?: boolean;
-	required?: boolean;
-	value: string | number;
-	placeholder?: string;
-	autofocus?: boolean;
-
-	inputGadgets?: Component[];
-	inputAttrs?: any;
-
-	focus?: EventCallback<EvFocus>;
-	change?: EventCallback<EvChange>;
-}
-*/
-
 /**
- * 
+ * A label and an input on a line, the gadgets after the input. The props of the input are given
+ * with the others: the input takes them all but the ones of the box (cls, style, tooltip, hidden,
+ * flex, stretch, height).
+ *
  * @cssvar
  * ```
  * --textedit-border
@@ -80,12 +57,14 @@ interface TextEditProps extends InputProps {
  * --textedit-color-disabled
  * ```
  */
-
 export class TextEdit<E extends ComponentEvents = ComponentEvents> extends HBox<BoxProps,E> {
 	static classPrefix = "x4";
 
-	private input: Input;
+	#input: Input;		// the field
 
+	/**
+	 * Builds the label, the input and its gadgets. props.inputId is set when missing.
+	 */
 	constructor( props: TextEditProps ) {
 		// dom_events are for the input (focus, blur, keydown...): not on the box too,
 		// where keydown would run a second time, and focus never (it does not bubble).
@@ -94,10 +73,12 @@ export class TextEdit<E extends ComponentEvents = ComponentEvents> extends HBox<
 		// getInput( ) once the component is made.
 		super( { ...props, dom_events: undefined } );
 
+		// the label needs the id of the input
 		if( !props.inputId ) {
 			props.inputId = makeUniqueComponentId()
 		}
 
+		// on the box too: its style puts a star before the label
 		if( props.required ) {
 			this.setAttribute( "required", true );
 		}
@@ -106,7 +87,6 @@ export class TextEdit<E extends ComponentEvents = ComponentEvents> extends HBox<
 		gadgets.forEach( g => {
 			g.addClass( "gadget" );
 		})
-
 
 		const iprops: InputProps = { ...props, id: props.inputId, attrs: props.inputAttrs, width: props.inputWidth };
 
@@ -120,26 +100,36 @@ export class TextEdit<E extends ComponentEvents = ComponentEvents> extends HBox<
 		delete iprops.stretch;
 		delete iprops.height;
 
+		// the label part only when there is a label
 		this.setContent( [
 			props.label ? new HBox( { id: "label", width: props.labelWidth, content: [
 				new Label( { tag: "label", text: props.label, labelFor: props.inputId } ),
 			]}) : null,
 			new HBox( { id: "edit", content: [
-				this.input = new Input( iprops ),
+				this.#input = new Input( iprops ),
 				...gadgets,
 			]})
 		])
 	}
 
+	/**
+	 * Gives the text of the input.
+	 */
 	getValue( ) {
-		return this.input.getValue( );
+		return this.#input.getValue( );
 	}
 
+	/**
+	 * Sets the text of the input.
+	 */
 	setValue( value: string ) {
-		this.input.setValue( value );
+		this.#input.setValue( value );
 	}
 
+	/**
+	 * Gives the input itself.
+	 */
 	getInput( ) {
-		return this.input;
+		return this.#input;
 	}
 }

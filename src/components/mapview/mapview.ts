@@ -27,29 +27,30 @@ import { SimpleText } from '../label/label';
 import './mapview.module.scss';
 
 export interface LatLng {
-	lat: number;
-	lng: number;
+	lat: number;			// in degrees, north positive
+	lng: number;			// in degrees, east positive
 }
 
 export interface MapMarker extends LatLng {
 	title?: string;			// its tooltip (shown as html: escape a text from a user)
 	icon?: string;			// a pin by default
-	data?: any;
+	data?: any;				// free, not read by the map
 }
 
-// a zone on the map: its color is the one of the palette of Chart (--chart-color-1..8), in turn,
-// or its own
-
+/**
+ * A zone on the map: its color is the one of the palette of Chart (--chart-color-1..8), in turn,
+ * or its own.
+ */
 interface MapShapeBase {
 	title?: string;			// its tooltip (shown as html: escape a text from a user)
-	color?: string;
+	color?: string;			// a css color, instead of the one of the palette
 	width?: number;			// its line, in pixels: 4 for a line, 2 for the border of a polygon or a circle by default
-	data?: any;
+	data?: any;				// free, not read by the map
 }
 
 export interface MapPolygon extends MapShapeBase {
 	type: "polygon";
-	points: LatLng[];
+	points: LatLng[];		// closed: the last one goes back to the first
 }
 
 export interface MapCircle extends MapShapeBase {
@@ -91,7 +92,7 @@ export interface MapViewEvents extends ComponentEvents {
 
 export interface MapViewProps extends Omit<ComponentProps,"content"> {
 	center?: LatLng;		// 0,0 by default
-	zoom?: number;			// 2 by default
+	zoom?: number;			// 2 by default; rounded: the tiles exist at whole zooms
 	minZoom?: number;		// 1 by default
 	maxZoom?: number;		// 19 by default
 	/** the url of a tile: {z} {x} {y}; openstreetmap by default */
@@ -105,12 +106,14 @@ export interface MapViewProps extends Omit<ComponentProps,"content"> {
 	move?: EventCallback<EvMapMove>;
 	/** a click on the map, not on a marker nor a zone: where */
 	click?: EventCallback<EvMapClick>;
+	/** a click on a marker */
 	markerClick?: EventCallback<EvMarkerClick>;
+	/** a click on a zone, not under a marker */
 	shapeClick?: EventCallback<EvShapeClick>;
 }
 
-const TILE = 256;
-const NUM_COLORS = 8;
+const TILE = 256;					// pixels: the side of a tile
+const NUM_COLORS = 8;				// the colors of the palette of Chart
 const EQUATOR = 40075016.686;		// meters: the world at the equator, TILE pixels at the zoom 0
 const MAX_LAT = 85.0511287798;		// web mercator: the world is a square
 const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -118,8 +121,10 @@ const OSM_CREDIT = unsafeHtml( `© <a href="https://www.openstreetmap.org/copyri
 
 const icon_pin = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 16"><path fill="currentColor" opacity=".4" d="M6 15.17L1.6 9.3A5.5 5.5 0 1 1 10.4 9.3Z"/><path fill="currentColor" d="M6 16L1.2 9.6A6 6 0 1 1 10.8 9.6ZM6 14.33L10 9A5 5 0 1 0 2 9ZM3.5 6A2.5 2.5 0 1 1 8.5 6A2.5 2.5 0 1 1 3.5 6ZM4.5 6A1.5 1.5 0 1 0 7.5 6A1.5 1.5 0 1 0 4.5 6Z"/><path fill="#fff" d="M4.5 6A1.5 1.5 0 1 1 7.5 6A1.5 1.5 0 1 1 4.5 6Z"/></svg>`;
 
-// web mercator: a place → its pixel in the world at the zoom z, and back
-
+/**
+ * Web mercator: the pixel of a place in the world at the zoom z (0..TILE * 2^z on each axis);
+ * the latitude is kept in ±MAX_LAT.
+ */
 function project( ll: LatLng, z: number ) {
 	const ws = TILE * 2**z;
 	const s = Math.sin( clamp( ll.lat, -MAX_LAT, MAX_LAT ) * Math.PI / 180 );
@@ -130,6 +135,10 @@ function project( ll: LatLng, z: number ) {
 	};
 }
 
+/**
+ * Web mercator: the place at a pixel of the world at the zoom z; x is not wrapped, the longitude
+ * goes beyond ±180 outside the world.
+ */
 function unproject( x: number, y: number, z: number ): LatLng {
 	const ws = TILE * 2**z;
 	const n = Math.PI - 2*Math.PI * y / ws;
@@ -139,7 +148,6 @@ function unproject( x: number, y: number, z: number ): LatLng {
 		lng: x / ws * 360 - 180,
 	};
 }
-
 
 /**
  * Not in `x4js`: import it from `"x4js/mapview"`.
@@ -156,106 +164,136 @@ function unproject( x: number, y: number, z: number ): LatLng {
  * --mapview-marker
  * --mapview-tile-filter
  * --mapview-credit-background
+ * --mapview-shape-opacity
+ * --mapview-shape-opacity-hover
  * ```
  */
-
 export class MapView extends Component<MapViewProps,MapViewEvents> {
 	static classPrefix = "x4";
 
-	private _zoom: number;
-	private _cx: number;		// the center, in pixels of the world at _zoom
-	private _cy: number;
-	private _markers: MapMarker[];
-	private _fit: LatLng[] = null;		// fitBounds before the map has a size
+	#zoom: number;					// the zoom shown, in minZoom..maxZoom
+	#cx: number;					// the center, in pixels of the world at #zoom
+	#cy: number;					// idem, vertical
+	#markers: MapMarker[];			// the markers shown: the array given, not a copy
+	#fit: LatLng[] = null;			// the points of a fitBounds made before the map has a size; null: none
 
 	// two layers of tiles: the front one is drawn; the back one, the tiles of the zoom before,
 	// grows or shrinks under it while the new tiles come
-	private _layers: Component[];
-	private _tiles: Component;
-	private _zones: SvgComponent;
-	private _pins: Component;
-	private _shapes: MapShape[];
-	private _shown = new Map<string, Component>( );		// tiles of the front layer: "z/x/y"
+	#layers: Component[];			// the two layers of tiles
+	#tiles: Component;				// the front layer
+	#zones: SvgComponent;			// the svg of the zones, over the tiles
+	#pins: Component;				// the icons of the markers, over the zones
+	#shapes: MapShape[];			// the zones shown: the array given, not a copy
+	#shown = new Map<string, Component>( );		// the tiles of the front layer, by "z/x/y"
 
-	private _pointers = new Map<number, { x: number, y: number }>( );
-	private _drag: { x: number, y: number, moved: number } = null;
-	private _pinch: { d0: number, m0: { x: number, y: number }, r: number, dx: number, dy: number } = null;
-	private _wheel = 0;
+	#pointers = new Map<number, { x: number, y: number }>( );		// the pointers down on the map, by id: their place in the window
+	#drag: { x: number, y: number, moved: number, pressed: Element } = null;	// one pointer: its last place in the window, the pixels moved (|dx|+|dy|), the element under it when it went down; null: none
+	#pinch: { d0: number, m0: { x: number, y: number }, r: number, dx: number, dy: number } = null;	// two fingers: their distance and middle (view) at start, the scale and shift of the layer; null: none
+	#wheel = 0;						// the deltaY of the wheel summed until a zoom
 
+	/**
+	 * Builds the layers, the zoom buttons and the credit, at the center and the zoom of props;
+	 * drawn once it has a size.
+	 */
 	constructor( props: MapViewProps ) {
 		super( props );
 
 		this.mapPropEvents( props, "move", "click", "markerClick", "shapeClick" );
 
-		this._zoom = clamp( props.zoom ?? 2, this._minZoom( ), this._maxZoom( ) );
-		const c = project( props.center ?? { lat: 0, lng: 0 }, this._zoom );
-		this._cx = c.x;
-		this._cy = c.y;
-		this._markers = props.markers ?? [];
-		this._shapes = props.shapes ?? [];
+		// the zoom rounded (the tiles exist at whole zooms) and in its bounds, as setCenter and
+		// setZoom do; the center in pixels of the world at that zoom
+		this.#zoom = clamp( Math.round( props.zoom ?? 2 ), this.#minZoom( ), this.#maxZoom( ) );
+		const c = project( props.center ?? { lat: 0, lng: 0 }, this.#zoom );
+		this.#cx = c.x;
+		this.#cy = c.y;
+		this.#markers = props.markers ?? [];
+		this.#shapes = props.shapes ?? [];
 
+		// the two layers of tiles, the zones, the markers, then the buttons and the credit over them
 		this.setContent( [
-			this._tiles = new Component( { cls: "tiles front" } ),
+			this.#tiles = new Component( { cls: "tiles front" } ),
 			new Component( { cls: "tiles" } ),
-			this._zones = new SvgComponent( { cls: "shapes" } ),
-			this._pins = new Component( { cls: "markers" } ),
+			this.#zones = new SvgComponent( { cls: "shapes" } ),
+			this.#pins = new Component( { cls: "markers" } ),
 			new VBox( { cls: "zoom", content: [
-				new Button( { label: "+", tabindex: false, click: ( ) => this._zoomBy( 1 ) } ),
-				new Button( { label: "−", tabindex: false, click: ( ) => this._zoomBy( -1 ) } ),
+				new Button( { label: "+", tabindex: false, click: ( ) => this.#zoomBy( 1 ) } ),
+				new Button( { label: "−", tabindex: false, click: ( ) => this.#zoomBy( -1 ) } ),
 			] } ),
 			new SimpleText( { cls: "credit", text: props.attribution ?? OSM_CREDIT } ),
 		] );
 
-		this._layers = this.queryAll( ".tiles" );
+		this.#layers = this.queryAll( ".tiles" );
 
+		// focusable, for the keys
 		this.setAttribute( "tabindex", 0 );
-		this._buildMarkers( );
+		this.#buildMarkers( );
 
+		// drawn when it has a size: at its creation, then at each resize
 		this.setDOMEvents( {
-			created: ( ) => this._render( ),
-			resized: ( ) => this._render( ),
-			pointerdown: ( ev ) => this._on_pointerdown( ev ),
-			pointermove: ( ev ) => this._on_pointermove( ev ),
-			pointerup: ( ev ) => this._on_pointerup( ev ),
-			pointercancel: ( ev ) => this._on_pointerup( ev ),
-			wheel: ( ev ) => this._on_wheel( ev ),
-			dblclick: ( ev ) => this._on_dblclick( ev ),
-			keydown: ( ev ) => this._on_key( ev ),
+			created: ( ) => this.#render( ),
+			resized: ( ) => this.#render( ),
+			pointerdown: ( ev ) => this.#on_pointerdown( ev ),
+			pointermove: ( ev ) => this.#on_pointermove( ev ),
+			pointerup: ( ev ) => this.#on_pointerup( ev ),
+			pointercancel: ( ev ) => this.#on_pointerup( ev ),
+			wheel: ( ev ) => this.#on_wheel( ev ),
+			dblclick: ( ev ) => this.#on_dblclick( ev ),
+			keydown: ( ev ) => this.#on_key( ev ),
 		} );
 	}
 
-	private _minZoom( ) { return this.props.minZoom ?? 1; }
-	private _maxZoom( ) { return this.props.maxZoom ?? 19; }
+	/**
+	 * The lowest zoom allowed: props minZoom, 1 by default.
+	 */
+	#minZoom( ) {
+		return this.props.minZoom ?? 1;
+	}
 
-	// :: drawing ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	/**
+	 * The highest zoom allowed: props maxZoom, 19 by default.
+	 */
+	#maxZoom( ) {
+		return this.props.maxZoom ?? 19;
+	}
 
-	private _render( ) {
+	// ### drawing #################################################################
+
+	/**
+	 * Draws the view at the center and the zoom: the tiles that come in are loaded, the ones that
+	 * leave are removed, the zones and the markers placed. Nothing while the map has no size.
+	 */
+	#render( ) {
+		// no size: nothing to draw
 		const rc = this.getBoundingRect( );
 		if( !rc.width || !rc.height ) {
 			return;
 		}
 
-		if( this._fit ) {
-			const points = this._fit;
-			this._fit = null;
+		// a fitBounds made before the map had a size: done now, it draws
+		if( this.#fit ) {
+			const points = this.#fit;
+			this.#fit = null;
 			this.fitBounds( points );
 			return;
 		}
 
-		const z = this._zoom;
+		const z = this.#zoom;
 		const n = 2**z;
 		const ws = TILE * n;
 
 		// east and west, the world goes round; north and south, it stops
-		this._cx = ( ( this._cx % ws ) + ws ) % ws;
-		this._cy = clamp( this._cy, 0, ws );
+		this.#cx = ( ( this.#cx % ws ) + ws ) % ws;
+		this.#cy = clamp( this.#cy, 0, ws );
 
-		const left = this._cx - rc.width/2;
-		const top = this._cy - rc.height/2;
+		// the top left corner of the view, in pixels of the world
+		const left = this.#cx - rc.width/2;
+		const top = this.#cy - rc.height/2;
 
 		const keep = new Set<string>( );
 		const url = this.props.tiles ?? OSM_TILES;
 
+		// the tiles under the view: the ones shown are moved, the others loaded; nothing above
+		// the north nor under the south
 		for( let ty=Math.floor( top/TILE ); ty<=Math.floor( (top+rc.height)/TILE ); ty++ ) {
 			if( ty<0 || ty>=n ) {
 				continue;
@@ -266,7 +304,8 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 				const key = `${z}/${tx}/${ty}`;
 				keep.add( key );
 
-				let tile = this._shown.get( key );
+				// a new tile is shown once loaded (css .loaded)
+				let tile = this.#shown.get( key );
 				if( !tile ) {
 					const wx = ( ( tx % n ) + n ) % n;
 					tile = new Component( { tag: "img", cls: "tile", attrs: {
@@ -276,8 +315,8 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 					} } );
 
 					tile.addDOMEvent( "load", ( ) => tile.addClass( "loaded" ) );
-					this._tiles.appendContent( tile );
-					this._shown.set( key, tile );
+					this.#tiles.appendContent( tile );
+					this.#shown.set( key, tile );
 				}
 
 				tile.setStyle( { left: Math.round( tx*TILE - left ), top: Math.round( ty*TILE - top ) } );
@@ -285,41 +324,46 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 		}
 
 		// the tiles not seen anymore (an other zoom too)
-		for( const [key,tile] of this._shown ) {
+		for( const [key,tile] of this.#shown ) {
 			if( !keep.has( key ) ) {
-				this._tiles.removeChild( tile );
-				this._shown.delete( key );
+				this.#tiles.removeChild( tile );
+				this.#shown.delete( key );
 			}
 		}
 
-		this._drawShapes( left, top, ws );
+		// the zones, then the markers over them
+		this.#drawShapes( left, top, ws );
 
 		// the markers: the copy of the world nearest to the center
-		for( const pin of this._pins.enumChildComponents( false ) ) {
+		for( const pin of this.#pins.enumChildComponents( false ) ) {
 			const m = pin.getInternalData<MapMarker>( "marker" );
 			const p = project( m, z );
-			const x = p.x + Math.round( ( this._cx - p.x ) / ws ) * ws;
+			const x = p.x + Math.round( ( this.#cx - p.x ) / ws ) * ws;
 
 			pin.setStyle( { left: Math.round( x - left ), top: Math.round( p.y - top ) } );
 		}
 	}
 
-	// the zones, drawn again at each move: pixels of the view
-	private _drawShapes( left: number, top: number, ws: number ) {
-		const z = this._zoom;
+	/**
+	 * Draws all the zones again, in pixels of the view. left, top: the corner of the view, ws: the
+	 * size of the world, both in pixels of the world at the zoom.
+	 */
+	#drawShapes( left: number, top: number, ws: number ) {
+		const z = this.#zoom;
 		const bld = new SvgBuilder( );
 
 		// the copy of the world nearest to the center, from the first point
 		const view = ( first: LatLng ) => {
 			const p = project( first, z );
-			const dx = Math.round( ( this._cx - p.x ) / ws ) * ws - left;
+			const dx = Math.round( ( this.#cx - p.x ) / ws ) * ws - left;
 			return ( ll: LatLng ) => {
 				const q = project( ll, z );
 				return { x: q.x + dx, y: q.y - top };
 			};
 		};
 
-		this._shapes.forEach( ( shape, i ) => {
+		// each zone: a circle, or a path through its points (none: not drawn)
+		this.#shapes.forEach( ( shape, i ) => {
 			let item: ReturnType<SvgBuilder["circle"]> | ReturnType<SvgBuilder["path"]>;
 
 			if( shape.type=="circle" ) {
@@ -337,8 +381,12 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 				const pth = bld.path( );
 				shape.points.forEach( ( ll, k ) => {
 					const p = at( ll );
-					if( k==0 ) pth.moveTo( p.x, p.y );
-					else pth.lineTo( p.x, p.y );
+					if( k==0 ) {
+						pth.moveTo( p.x, p.y );
+					}
+					else {
+						pth.lineTo( p.x, p.y );
+					}
 				} );
 
 				if( shape.type=="polygon" ) {
@@ -348,6 +396,7 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 				item = pth;
 			}
 
+			// its color in the palette, in turn, or its own; its index tells a click which zone it is on
 			item.addClass( `shape ${shape.type} c${ i % NUM_COLORS + 1 }` )
 				.setAttr( "data-shape", i+"" );
 
@@ -365,28 +414,39 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 			}
 		} );
 
-		this._zones.setSvg( bld );
+		// the svg replaced at once
+		this.#zones.setSvg( bld );
 	}
 
-	private _buildMarkers( ) {
-		this._pins.setContent( this._markers.map( m => {
+	/**
+	 * Makes an icon for each marker, the marker kept in it; #render places them.
+	 */
+	#buildMarkers( ) {
+		this.#pins.setContent( this.#markers.map( m => {
 			const pin = new Icon( { cls: "marker", iconId: m.icon ?? icon_pin, tooltip: m.title } );
 			pin.setInternalData( "marker", m );
 			return pin;
 		} ) );
 	}
 
-	// :: user ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### user #####################################################################
 
-	private _fireMove( ) {
-		this.fire( "move", { center: this.getCenter( ), zoom: this._zoom } );
+	/**
+	 * Fires move with the center and the zoom.
+	 */
+	#fireMove( ) {
+		this.fire( "move", { center: this.getCenter( ), zoom: this.#zoom } );
 	}
 
-	// mx, my: the point that stays in place, in the view; its center by default.
-	// pinch: the gesture that ends (the front layer has its transform), the zoom may stay the same
-	private _zoomAt( z: number, mx?: number, my?: number, pinch?: { dx: number, dy: number } ) {
-		z = clamp( z, this._minZoom( ), this._maxZoom( ) );
-		if( z==this._zoom && !pinch ) {
+	/**
+	 * Goes to the zoom z (kept in minZoom..maxZoom), animated; no event.
+	 * mx, my: the point that stays in place, in the view; its center by default.
+	 * pinch: the gesture that ends (the front layer has its transform), the zoom may stay the same.
+	 * Returns false when the zoom does not change (and no pinch ends).
+	 */
+	#zoomAt( z: number, mx?: number, my?: number, pinch?: { dx: number, dy: number } ) {
+		z = clamp( z, this.#minZoom( ), this.#maxZoom( ) );
+		if( z==this.#zoom && !pinch ) {
 			return false;
 		}
 
@@ -394,10 +454,11 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 		mx ??= rc.width/2;
 		my ??= rc.height/2;
 
-		const f = 2**( z - this._zoom );
+		// the scale from the zoom before to the new one
+		const f = 2**( z - this.#zoom );
 
 		// the tiles before go to the back, and grow (or shrink) to their place at the new zoom
-		const back = this._swapLayers( );
+		const back = this.#swapLayers( );
 		if( pinch ) {
 			back.setStyle( { transform: `translate(${pinch.dx}px,${pinch.dy}px) scale(${f})` } );
 		}
@@ -405,40 +466,51 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 			back.setStyle( { transformOrigin: `${mx}px ${my}px`, transform: `scale(${f})` } );
 		}
 
-		this.setTimeout( "zoomanim", 300, ( ) => this._endZoomAnim( ) );
+		// the back layer is emptied after its transition (0.25s in the css)
+		this.setTimeout( "zoomanim", 300, ( ) => this.#endZoomAnim( ) );
 
-		const px = this._cx - rc.width/2 + mx;
-		const py = this._cy - rc.height/2 + my;
+		// the fixed point, in pixels of the world, scaled: the new center keeps it under mx, my
+		const px = this.#cx - rc.width/2 + mx;
+		const py = this.#cy - rc.height/2 + my;
 
-		this._cx = px*f - mx + rc.width/2;
-		this._cy = py*f - my + rc.height/2;
-		this._zoom = z;
+		this.#cx = px*f - mx + rc.width/2;
+		this.#cy = py*f - my + rc.height/2;
+		this.#zoom = z;
 
-		this._render( );
+		// the new tiles over the old ones
+		this.#render( );
 		return true;
 	}
 
-	// the front layer goes to the back (its tiles, its transform), the back one is emptied for the front
-	private _swapLayers( ) {
-		this._endZoomAnim( );
+	/**
+	 * The front layer goes to the back (its tiles, its transform), the back one is emptied for the
+	 * front. Returns the back layer.
+	 */
+	#swapLayers( ) {
+		// a zoom still animated ends: the back layer is emptied
+		this.#endZoomAnim( );
 
-		const back = this._tiles;
-		const front = this._layers.find( l => l!==back );
+		const back = this.#tiles;
+		const front = this.#layers.find( l => l!==back );
 
 		back.removeClass( "front" );
 		back.addClass( "back" );
 		front.addClass( "front" );
 
-		this._tiles = front;
-		this._shown = new Map( );
+		// the tiles of the new front are loaded by the next #render
+		this.#tiles = front;
+		this.#shown = new Map( );
 		return back;
 	}
 
-	private _endZoomAnim( ) {
+	/**
+	 * Ends the zoom animation: the back layer is emptied, its transform removed.
+	 */
+	#endZoomAnim( ) {
 		this.clearTimeout( "zoomanim" );
 
-		for( const layer of this._layers ) {
-			if( layer!==this._tiles ) {
+		for( const layer of this.#layers ) {
+			if( layer!==this.#tiles ) {
 				layer.clearContent( );
 				layer.removeClass( "back" );
 				layer.setStyle( { transform: "", transformOrigin: "" } );
@@ -446,120 +518,148 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 		}
 	}
 
-	private _zoomBy( dz: number ) {
-		if( this._zoomAt( this._zoom + dz ) ) {
-			this._fireMove( );
+	/**
+	 * Zooms by dz around the center of the view; fires move when the zoom changed.
+	 */
+	#zoomBy( dz: number ) {
+		if( this.#zoomAt( this.#zoom + dz ) ) {
+			this.#fireMove( );
 		}
 	}
 
-	// the buttons and the credit are not the map
-	private _onMap( ev: Event ) {
+	/**
+	 * false when the event is on the zoom buttons or on the credit: they are not the map.
+	 */
+	#onMap( ev: Event ) {
 		return !Component.closest( ev.target as Element, ".zoom, .credit" );
 	}
 
-	private _on_pointerdown( ev: PointerEvent ) {
-		if( ev.button!=0 || !this._onMap( ev ) ) {
+	/**
+	 * A pointer down on the map: one starts a drag, a second one a pinch. The left button only.
+	 */
+	#on_pointerdown( ev: PointerEvent ) {
+		if( ev.button!=0 || !this.#onMap( ev ) ) {
 			return;
 		}
 
+		// the map takes the keys, and the pointer until it is released
 		ev.preventDefault( );
 		this.focus( );
 		this.setCapture( ev.pointerId );
 
-		this._pointers.set( ev.pointerId, { x: ev.clientX, y: ev.clientY } );
+		this.#pointers.set( ev.pointerId, { x: ev.clientX, y: ev.clientY } );
 
-		if( this._pointers.size==1 ) {
-			this._endZoomAnim( );
-			this._drag = { x: ev.clientX, y: ev.clientY, moved: 0 };
+		// one pointer drags (a zoom still animated ends); a second one starts a pinch
+		if( this.#pointers.size==1 ) {
+			this.#endZoomAnim( );
+			this.#drag = { x: ev.clientX, y: ev.clientY, moved: 0, pressed: ev.target as Element };
 			this.addClass( "dragging" );
 		}
-		else if( this._pointers.size==2 ) {
-			this._startPinch( );
+		else if( this.#pointers.size==2 ) {
+			this.#startPinch( );
 		}
 	}
 
-	private _on_pointermove( ev: PointerEvent ) {
-		if( !this._pointers.has( ev.pointerId ) ) {
+	/**
+	 * Moves the map under a dragging pointer, or the front layer under a pinch.
+	 */
+	#on_pointermove( ev: PointerEvent ) {
+		// only the pointers that went down on the map
+		if( !this.#pointers.has( ev.pointerId ) ) {
 			return;
 		}
 
-		this._pointers.set( ev.pointerId, { x: ev.clientX, y: ev.clientY } );
+		this.#pointers.set( ev.pointerId, { x: ev.clientX, y: ev.clientY } );
 
-		if( this._pinch ) {
-			this._movePinch( );
+		if( this.#pinch ) {
+			this.#movePinch( );
 			return;
 		}
 
-		if( !this._drag ) {
+		if( !this.#drag ) {
 			return;
 		}
 
-		const dx = ev.clientX - this._drag.x;
-		const dy = ev.clientY - this._drag.y;
+		// the map follows the pointer; the pixels moved tell a drag from a click
+		const dx = ev.clientX - this.#drag.x;
+		const dy = ev.clientY - this.#drag.y;
 
-		this._drag.x = ev.clientX;
-		this._drag.y = ev.clientY;
-		this._drag.moved += Math.abs( dx ) + Math.abs( dy );
+		this.#drag.x = ev.clientX;
+		this.#drag.y = ev.clientY;
+		this.#drag.moved += Math.abs( dx ) + Math.abs( dy );
 
-		this._cx -= dx;
-		this._cy -= dy;
-		this._render( );
+		this.#cx -= dx;
+		this.#cy -= dy;
+		this.#render( );
 	}
 
-	// it did not move: a click, on a marker or on the map
-	private _on_pointerup( ev: PointerEvent ) {
-		if( !this._pointers.delete( ev.pointerId ) ) {
+	/**
+	 * A pointer released (or cancelled): ends a pinch or a drag. A drag fires move; a pointer
+	 * released that did not move (under 4 pixels) is a click, on a marker, a zone or the map.
+	 */
+	#on_pointerup( ev: PointerEvent ) {
+		if( !this.#pointers.delete( ev.pointerId ) ) {
 			return;
 		}
 
 		this.releaseCapture( ev.pointerId );
 
-		if( this._pinch ) {
+		// a pinch ends when a finger leaves
+		if( this.#pinch ) {
 			// the finger left on the screen does not move the map
-			if( this._pointers.size<2 ) {
-				this._endPinch( );
+			if( this.#pointers.size<2 ) {
+				this.#endPinch( );
 			}
+
 			return;
 		}
 
-		if( !this._drag ) {
+		if( !this.#drag ) {
 			return;
 		}
 
-		const moved = this._drag.moved;
-		this._drag = null;
+		// the drag ends; when it moved the map, it is told
+		const moved = this.#drag.moved;
+		const pressed = this.#drag.pressed;
+		this.#drag = null;
 		this.removeClass( "dragging" );
 
 		if( moved>=4 ) {
-			this._fireMove( );
+			this.#fireMove( );
 			return;
 		}
 
+		// a cancelled pointer is not a click
 		if( ev.type!="pointerup" ) {
 			return;
 		}
 
-		// a marker is over a zone
-		const pin = Component.closest( ev.target as Element, ".marker" );
-		const zone = ( ev.target as Element ).closest( "[data-shape]" );
+		// a click: a marker is over a zone, a zone over the map; the pointer is captured, so the
+		// pointerup is the map's: the element clicked is the one pressed
+		const pin = Component.closest( pressed, ".marker" );
+		const zone = pressed.closest( "[data-shape]" );
 
 		if( pin ) {
 			this.fire( "markerClick", { marker: pin.getInternalData<MapMarker>( "marker" ) } );
 		}
 		else if( zone ) {
-			this.fire( "shapeClick", { shape: this._shapes[ parseInt( zone.getAttribute( "data-shape" ) ) ] } );
+			this.fire( "shapeClick", { shape: this.#shapes[ parseInt( zone.getAttribute( "data-shape" ) ) ] } );
 		}
 		else {
 			const rc = this.getBoundingRect( );
-			this.fire( "click", { latlng: this._latlngAt( ev.clientX-rc.left, ev.clientY-rc.top ) } );
+			this.fire( "click", { latlng: this.#latlngAt( ev.clientX-rc.left, ev.clientY-rc.top ) } );
 		}
 	}
 
 	// :: pinch: two fingers; the front layer follows them, the zoom is set when they leave
 
-	private _twoPointers( ) {
+	/**
+	 * The two first pointers: their distance (in pixels, 1 at least) and their middle, in pixels
+	 * of the view.
+	 */
+	#twoPointers( ) {
 		const rc = this.getBoundingRect( );
-		const [a,b] = [ ...this._pointers.values( ) ];
+		const [a,b] = [ ...this.#pointers.values( ) ];
 
 		return {
 			d: Math.hypot( b.x-a.x, b.y-a.y ) || 1,
@@ -567,148 +667,224 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 		};
 	}
 
-	private _startPinch( ) {
-		const { d, m } = this._twoPointers( );
+	/**
+	 * Starts a pinch with the two pointers down: a drag or a zoom animation ends.
+	 */
+	#startPinch( ) {
+		const { d, m } = this.#twoPointers( );
 
-		this._drag = null;
-		this._endZoomAnim( );
+		// the drag ends; the markers and the zones are hidden while pinching (css)
+		this.#drag = null;
+		this.#endZoomAnim( );
 		this.removeClass( "dragging" );
 		this.addClass( "pinching" );
 
-		this._pinch = { d0: d, m0: m, r: 1, dx: 0, dy: 0 };
-		this._tiles.setStyle( { transformOrigin: `${m.x}px ${m.y}px` } );
+		// the front layer scales around the middle of the fingers at start
+		this.#pinch = { d0: d, m0: m, r: 1, dx: 0, dy: 0 };
+		this.#tiles.setStyle( { transformOrigin: `${m.x}px ${m.y}px` } );
 	}
 
-	private _movePinch( ) {
-		const { d, m } = this._twoPointers( );
-		const p = this._pinch;
+	/**
+	 * The front layer follows the fingers: scaled by their distance, moved with their middle. The
+	 * zoom changes when the pinch ends.
+	 */
+	#movePinch( ) {
+		const { d, m } = this.#twoPointers( );
+		const p = this.#pinch;
 
 		// not beyond the zooms the map has
-		p.r = clamp( d / p.d0, 2**( this._minZoom( ) - this._zoom ), 2**( this._maxZoom( ) - this._zoom ) );
+		p.r = clamp( d / p.d0, 2**( this.#minZoom( ) - this.#zoom ), 2**( this.#maxZoom( ) - this.#zoom ) );
 		p.dx = m.x - p.m0.x;
 		p.dy = m.y - p.m0.y;
 
-		this._tiles.setStyle( { transform: `translate(${p.dx}px,${p.dy}px) scale(${p.r})` } );
+		this.#tiles.setStyle( { transform: `translate(${p.dx}px,${p.dy}px) scale(${p.r})` } );
 	}
 
-	// the nearest zoom: the layer goes from the scale of the fingers to the one of that zoom
-	private _endPinch( ) {
-		const p = this._pinch;
-		this._pinch = null;
+	/**
+	 * Ends a pinch at the nearest zoom: the layer goes from the scale of the fingers to the one of
+	 * that zoom; fires move.
+	 */
+	#endPinch( ) {
+		const p = this.#pinch;
+		this.#pinch = null;
 		this.removeClass( "pinching" );
 
-		this._cx -= p.dx;
-		this._cy -= p.dy;
-		this._zoomAt( this._zoom + Math.round( Math.log2( p.r ) ), p.m0.x+p.dx, p.m0.y+p.dy, p );
-		this._fireMove( );
+		// the shift of the fingers moves the center, then the zoom is made around their middle
+		this.#cx -= p.dx;
+		this.#cy -= p.dy;
+		this.#zoomAt( this.#zoom + Math.round( Math.log2( p.r ) ), p.m0.x+p.dx, p.m0.y+p.dy, p );
+		this.#fireMove( );
 	}
 
-	// a mouse gives 100 a notch, a touchpad less but often: a zoom each 100
-	private _on_wheel( ev: WheelEvent ) {
-		if( !this._onMap( ev ) ) {
+	/**
+	 * Zooms by one at the pointer, in or out with the direction of the wheel; fires move.
+	 */
+	#on_wheel( ev: WheelEvent ) {
+		if( !this.#onMap( ev ) ) {
 			return;
 		}
 
+		// the page does not scroll
 		ev.preventDefault( );
 
-		this._wheel += ev.deltaY;
-		if( Math.abs( this._wheel )<100 ) {
+		// a mouse gives 100 a notch, a touchpad less but often: a zoom each 100
+		this.#wheel += ev.deltaY;
+		if( Math.abs( this.#wheel )<100 ) {
+			return;
+		}
+
+		// up zooms in
+		const rc = this.getBoundingRect( );
+		const dz = this.#wheel<0 ? 1 : -1;
+		this.#wheel = 0;
+
+		if( this.#zoomAt( this.#zoom+dz, ev.clientX-rc.left, ev.clientY-rc.top ) ) {
+			this.#fireMove( );
+		}
+	}
+
+	/**
+	 * Zooms in by one at the pointer; fires move.
+	 */
+	#on_dblclick( ev: MouseEvent ) {
+		if( !this.#onMap( ev ) ) {
 			return;
 		}
 
 		const rc = this.getBoundingRect( );
-		const dz = this._wheel<0 ? 1 : -1;
-		this._wheel = 0;
-
-		if( this._zoomAt( this._zoom+dz, ev.clientX-rc.left, ev.clientY-rc.top ) ) {
-			this._fireMove( );
+		if( this.#zoomAt( this.#zoom+1, ev.clientX-rc.left, ev.clientY-rc.top ) ) {
+			this.#fireMove( );
 		}
 	}
 
-	private _on_dblclick( ev: MouseEvent ) {
-		if( !this._onMap( ev ) ) {
-			return;
-		}
-
-		const rc = this.getBoundingRect( );
-		if( this._zoomAt( this._zoom+1, ev.clientX-rc.left, ev.clientY-rc.top ) ) {
-			this._fireMove( );
-		}
-	}
-
-	private _on_key( ev: KeyboardEvent ) {
+	/**
+	 * The arrows move the map by 64 pixels, + and - zoom by one; fires move.
+	 */
+	#on_key( ev: KeyboardEvent ) {
 		const STEP = 64;
 
+		// the arrows move the center; + and - zoom, and tell it; other keys are not the map's
 		switch( ev.key ) {
-			case "ArrowLeft": this._cx -= STEP; break;
-			case "ArrowRight": this._cx += STEP; break;
-			case "ArrowUp": this._cy -= STEP; break;
-			case "ArrowDown": this._cy += STEP; break;
-			case "+": this._zoomBy( 1 ); ev.preventDefault( ); return;
-			case "-": this._zoomBy( -1 ); ev.preventDefault( ); return;
-			default: return;
+			case "ArrowLeft": {
+				this.#cx -= STEP;
+				break;
+			}
+			case "ArrowRight": {
+				this.#cx += STEP;
+				break;
+			}
+			case "ArrowUp": {
+				this.#cy -= STEP;
+				break;
+			}
+			case "ArrowDown": {
+				this.#cy += STEP;
+				break;
+			}
+			case "+": {
+				this.#zoomBy( 1 );
+				ev.preventDefault( );
+				return;
+			}
+			case "-": {
+				this.#zoomBy( -1 );
+				ev.preventDefault( );
+				return;
+			}
+			default: {
+				return;
+			}
 		}
 
+		// a move, as a drag: a zoom still animated ends (its tiles would not follow), then drawn
+		// and told
 		ev.preventDefault( );
-		this._render( );
-		this._fireMove( );
+		this.#endZoomAnim( );
+		this.#render( );
+		this.#fireMove( );
 	}
 
-	private _latlngAt( mx: number, my: number ) {
+	/**
+	 * The place at a point of the view (pixels from its top left corner); lng in -180..180.
+	 */
+	#latlngAt( mx: number, my: number ) {
 		const rc = this.getBoundingRect( );
-		const ll = unproject( this._cx - rc.width/2 + mx, this._cy - rc.height/2 + my, this._zoom );
+		const ll = unproject( this.#cx - rc.width/2 + mx, this.#cy - rc.height/2 + my, this.#zoom );
 
 		// the copies of the world: back to -180..180
 		ll.lng = ( ( ll.lng + 540 ) % 360 ) - 180;
 		return ll;
 	}
 
-	// :: api :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+	// ### api ######################################################################
 
+	/**
+	 * The place at the center of the view; lng in -180..180.
+	 */
 	getCenter( ): LatLng {
-		const ll = unproject( this._cx, this._cy, this._zoom );
+		const ll = unproject( this.#cx, this.#cy, this.#zoom );
 		ll.lng = ( ( ll.lng + 540 ) % 360 ) - 180;
 		return ll;
 	}
 
+	/**
+	 * Centers the map on a place, at the zoom when given (rounded, kept in minZoom..maxZoom); no
+	 * animation, no event. Replaces a fitBounds made before the map has a size.
+	 */
 	setCenter( center: LatLng, zoom?: number ) {
+		// a fitBounds waiting for the size is replaced by this place
+		this.#fit = null;
+
 		if( zoom!==undefined ) {
-			this._zoom = clamp( Math.round( zoom ), this._minZoom( ), this._maxZoom( ) );
+			this.#zoom = clamp( Math.round( zoom ), this.#minZoom( ), this.#maxZoom( ) );
 		}
 
-		this._endZoomAnim( );
+		this.#endZoomAnim( );
 
-		const p = project( center, this._zoom );
-		this._cx = p.x;
-		this._cy = p.y;
-		this._render( );
-	}
-
-	getZoom( ) {
-		return this._zoom;
-	}
-
-	setZoom( zoom: number ) {
-		this._zoomAt( Math.round( zoom ) );
+		const p = project( center, this.#zoom );
+		this.#cx = p.x;
+		this.#cy = p.y;
+		this.#render( );
 	}
 
 	/**
-	 * the highest zoom where all the points are seen, with a margin
+	 * The zoom shown.
 	 */
+	getZoom( ) {
+		return this.#zoom;
+	}
 
+	/**
+	 * Goes to the zoom (rounded, kept in minZoom..maxZoom) around the center of the view,
+	 * animated; no event. Replaces a fitBounds made before the map has a size.
+	 */
+	setZoom( zoom: number ) {
+		// a fitBounds waiting for the size is replaced by this zoom
+		this.#fit = null;
+
+		this.#zoomAt( Math.round( zoom ) );
+	}
+
+	/**
+	 * Goes to the highest zoom where all the points are seen, margin pixels inside each side, and
+	 * centers them; no animation, no event. Before the map has a size, done when it gets one.
+	 */
 	fitBounds( points: LatLng[], margin = 32 ) {
 		if( !points?.length ) {
 			return;
 		}
 
+		// no size yet: kept for the first #render with a size
 		const rc = this.getBoundingRect( );
 		if( !rc.width || !rc.height ) {
-			this._fit = points;		// when it has a size
+			this.#fit = points;
 			return;
 		}
 
-		let z = this._maxZoom( );
-		for( ; z>this._minZoom( ); z-- ) {
+		// from the highest zoom down, the first where they fit; the lowest when none
+		let z = this.#maxZoom( );
+
+		for( ; z>this.#minZoom( ); z-- ) {
 			const pts = points.map( p => project( p, z ) );
 			const w = Math.max( ...pts.map( p => p.x ) ) - Math.min( ...pts.map( p => p.x ) );
 			const h = Math.max( ...pts.map( p => p.y ) ) - Math.min( ...pts.map( p => p.y ) );
@@ -718,47 +894,72 @@ export class MapView extends Component<MapViewProps,MapViewEvents> {
 			}
 		}
 
-		this._endZoomAnim( );
+		// at that zoom, the center of the box of the points
+		this.#endZoomAnim( );
 
 		const pts = points.map( p => project( p, z ) );
-		this._zoom = z;
-		this._cx = ( Math.max( ...pts.map( p => p.x ) ) + Math.min( ...pts.map( p => p.x ) ) ) / 2;
-		this._cy = ( Math.max( ...pts.map( p => p.y ) ) + Math.min( ...pts.map( p => p.y ) ) ) / 2;
-		this._render( );
+		this.#zoom = z;
+		this.#cx = ( Math.max( ...pts.map( p => p.x ) ) + Math.min( ...pts.map( p => p.x ) ) ) / 2;
+		this.#cy = ( Math.max( ...pts.map( p => p.y ) ) + Math.min( ...pts.map( p => p.y ) ) ) / 2;
+		this.#render( );
 	}
 
+	/**
+	 * Replaces the markers: the array is kept, not copied; null: none.
+	 */
 	setMarkers( markers: MapMarker[] ) {
-		this._markers = markers ?? [];
-		this._buildMarkers( );
-		this._render( );
+		this.#markers = markers ?? [];
+		this.#buildMarkers( );
+		this.#render( );
 	}
 
+	/**
+	 * Adds a marker to the ones shown, in a new array.
+	 */
 	addMarker( marker: MapMarker ) {
-		this.setMarkers( [ ...this._markers, marker ] );
+		this.setMarkers( [ ...this.#markers, marker ] );
 	}
 
+	/**
+	 * Removes a marker: the object given to the map, not an equal one.
+	 */
 	removeMarker( marker: MapMarker ) {
-		this.setMarkers( this._markers.filter( m => m!==marker ) );
+		this.setMarkers( this.#markers.filter( m => m!==marker ) );
 	}
 
+	/**
+	 * The markers shown: the array of the map, not a copy.
+	 */
 	getMarkers( ) {
-		return this._markers;
+		return this.#markers;
 	}
 
+	/**
+	 * Replaces the zones: the array is kept, not copied; null: none.
+	 */
 	setShapes( shapes: MapShape[] ) {
-		this._shapes = shapes ?? [];
-		this._render( );
+		this.#shapes = shapes ?? [];
+		this.#render( );
 	}
 
+	/**
+	 * Adds a zone over the ones shown, in a new array.
+	 */
 	addShape( shape: MapShape ) {
-		this.setShapes( [ ...this._shapes, shape ] );
+		this.setShapes( [ ...this.#shapes, shape ] );
 	}
 
+	/**
+	 * Removes a zone: the object given to the map, not an equal one.
+	 */
 	removeShape( shape: MapShape ) {
-		this.setShapes( this._shapes.filter( s => s!==shape ) );
+		this.setShapes( this.#shapes.filter( s => s!==shape ) );
 	}
 
+	/**
+	 * The zones shown: the array of the map, not a copy.
+	 */
 	getShapes( ) {
-		return this._shapes;
+		return this.#shapes;
 	}
 }

@@ -3,6 +3,175 @@
 What changes in x4js, the library and its command line. The newest first.
 A version gets its date when it is published.
 
+## 2.3.34 (2026-12-02)
+
+### Package
+
+- The package holds `aicoding.md`: the rules of writing for the code of x4 and of the applications (layout, comments, naming), next to `aiguide.md` (what to build) and `aicontext.md` (the API).
+- The sources of x4 (src/, cli/) are written by the rules of `aicoding.md`: no change of behaviour.
+
+### MapView
+
+- A click on a marker fires `markerClick`, a click on a zone `shapeClick`: the element clicked is the one under the pointer when it went down (the map captures the pointer, its `pointerup` is the map's).
+- `props.zoom` is rounded, as `setZoom` and `setCenter` do: a map made with a fractional zoom shows the nearest whole zoom, with its tiles.
+- Before the map has a size, the last of `fitBounds`, `setCenter` and `setZoom` wins: a `setCenter` or a `setZoom` made after a `fitBounds` replaces it.
+- An arrow key during the zoom animation ends it, as a drag does: the tiles of the zoom before are not left behind the move.
+
+### BtnGroup
+
+- `reverse: true` puts the items in the reverse order, the last one first, in the page too (Tab follows the order shown). A BtnGroup that already passed `reverse` now shows its buttons reversed; the bar of a Dialog keeps the order of its `buttons`.
+
+### Button
+
+- `autorepeat`: a press released before 500ms clicks once, at the release; a button held clicks at 500ms, then at each interval, and its release clicks no more.
+
+### Gridview
+
+- `setColTitle` changes the title of a fixed column too; before the grid is in the document, the title is kept for its header.
+- A column `sortable: false` is not sorted by a double click (or a double tap) on its title or its footer; `sortCol` and `props.sort` still sort it.
+- `GridColumn.cls`: the class goes on each cell of the column (`.cell`), fixed or not.
+- The fixed columns are marked as the others: the class of their `classifier` on their cells, `odd` or `even` on their rows (a style of `.row.odd` colours the whole row). Migration: a `renderer` written on a fixed column only to give its cells a class can go back to the `classifier`.
+- A view with no row shows its message alone: the fixed columns are emptied and hidden, the message takes the whole width.
+- `setStore( store )` on a grid already shown draws the new store at once; the selected ids it does not have leave the selection, with a `selectionChange`. `setStore( null )` empties the grid and its selection. Migration: a redraw forced after `setStore` (`getView( ).changed( )`...) can be removed.
+- `selectItem( id )` without `multisel` selects that row only, as a click does; with `multisel` it adds it to the selection. Migration: a `clearSelection( )` called before `selectItem` on a grid without `multisel` can be removed (kept, it fires one more `selectionChange`, empty).
+- The columns given (`props.columns`) are copied: the grid writes its widths, flex, sort and titles in its own copies, the caller's objects stay as given; one array of columns can be shared by several grids. `getColumns( )` gives copies of the columns as the grid holds them (the widths dragged by the user or computed for the flex columns, flex, titles). Migration: code that read its own column objects to know the widths or titles reads `getColumns( )`.
+- Page Up and Page Down bring the row they select into view when the selection was out of view (the grid scrolled away with the wheel); with the selection in view, the grid scrolls by a page and the row keeps its place on the screen.
+- A sort leaves the cursor of the page alone: a cursor set by the application on `body` stays.
+- With nothing selected, Home goes to the first row (up, page up and End to the last one).
+
+```ts
+{ id: "age", title: "Age", cls: "age" }		// .age { font-weight: bold; }
+```
+
+### Image
+
+- `lazy: true` gives the `<img>` `loading="lazy"`: the browser loads the image when it nears the view.
+
+### Input
+
+- `setValue( null )` or `undefined` empties the field (TextEdit too, and a form whose `setValues` gives a field `null`), as `setNumValue` does.
+- `required` on a checkbox or a radio, as the browser does in a form: `isValid( )` is true for a checkbox once it is checked ("I accept the terms"), for a radio once a radio of its group is checked; the text of their value is not read. A yes / no left free is not `required`. Migration: a form with a required checkbox without `value` can now be validated; a required checkbox with a `value`, or a required group of radios, left unchecked, now makes the form invalid: check the forms that have one, and take `required` off a checkbox that may stay unchecked.
+
+### Listbox
+
+- `select( ids )` selects these ids and only them: `select( [1] )` with 1 and 2 selected leaves 1 alone, with its `selectionChange`. The same ids already selected: nothing changes, no event.
+- `select( ids )` and the clearing of the selection walk the lines once, whatever the number of ids: fast on long lists.
+
+### Calendar
+
+- `setDate( date )` keeps the date between `minDate` and `maxDate`, as the arrows and the button of today do: a date before `minDate` selects `minDate`.
+
+### Chart
+
+- A click on a point of a serie without `values` (drawn at 0 when stacked) fires `click` with `value: undefined`.
+
+### Color
+
+- `var( --name )` keeps the name as written (`--myColor`: css variable names are case-sensitive); `var( --name, fallback )` gives the fallback when the variable is not set, a fallback with parentheses too.
+- `clone( )`: a new Color with the same red, green, blue and alpha (the alpha exact), invalid when the original is. The picker of a ColorInput starts on such a copy: its alpha exact.
+
+### ColorPicker
+
+- A `Color` given in `props.color` is copied: the picker does not change the caller's object. Migration: code that read that object to follow the color reads `getColor( )` or the `change` event.
+- A drag of the square or of a slider cancelled by the browser (a touch taken by a gesture) ends there: the moves after it do not change the color.
+- Without alpha (`alpha: false`), ctrl+up and ctrl+down are not for the picker: no `change`, the keys go on to its parents.
+
+### Slider
+
+- A drag cancelled by the browser (a touch taken by a gesture) ends there: the moves after it do not change the value.
+
+### Popup
+
+- A move by the caption cancelled by the browser (a touch taken by a gesture) ends there: the popup does not follow the pointer after it.
+
+### DataStore
+
+- `DataStore.forEach` and `DataView.forEach`: a callback that returns true stops the loop on the first record too.
+- A field of type `array` is not converted: its value is kept as given, with a warning in the console for each value read.
+- Records given with `null` entries (`setRawData`) are indexed in the order of their ids, the `null` entries left out: `getByIndex` and `getById` find them.
+- `getByIndex` on a store that has no record yet (made without `data`) gives `null`.
+
+### Section
+
+- New component `Section`: a part of a page that folds. A title line (a chevron, an icon, the title, a short summary still shown when folded, tools at the right) and a body. A click on the title line folds or opens it, not a click on a tool; `toggle` tells it (`ev.open`). `draggable`: its title line dragged onto another section of the same parent puts it above or under it; `move` tells it.
+
+```ts
+const uart = new Section( { title: "UART 1", tools: [ settings ], content: view, open: false, toggle: ev => keep( ev.open ) } );
+uart.setSummary( "115200 bauds" );
+```
+
+### Menu
+
+- A sub-menu that has no room on the right of its item opens on its left, instead of over its own menu.
+
+### DockingView
+
+- `showPanel( id )` with an id that is not a panel does nothing: no rebuild, no `layoutChange`.
+- The room of the contents keeps 80px (the bound of the sizers): when the view gets narrower, the bands of the sides shrink first, then the ones of the top and the bottom.
+
+### Tools
+
+- `saveFile( data, filename, type? )`: the browser downloads a text, bytes or a Blob as a file. To call from a click.
+- `parseIntlDate`: a character of the format that is not a specifier is that character, a letter too (`b`, `t`, `k`...); the whole text must match the format, not one of its lines.
+- `escapeRegExp( text )`: a `\` before each character special in a regular expression; in a RegExp, the result matches the text itself.
+- `forEachClass( cls, fn )`: calls `fn` with each name of a string of class names separated by spaces, the empty ones skipped, without making an array.
+- `addClass` and `removeClass` (Component, SvgItem) take names separated by any number of spaces, at the ends too: `addClass( "  " )` adds nothing. `SvgItem.removeClass( "" )` returns the item, for chaining.
+- `setWaitCursor( wait )` is deprecated, to be removed: x4 does not use it, and it writes "default" on `body`, which takes off a cursor set by the application. Migration: `document.body.style.cursor = "wait"`, then `""`.
+
+```ts
+new Button( { label: "Export", click: ( ) => saveFile( csv, "people.csv", "text/csv" ) } );
+const exact = new RegExp( "^" + escapeRegExp( "c++ (2026)" ) + "$" );
+```
+
+### Spreadsheet
+
+- `Store.setData( row, ... )` makes the row count reach `row + 1` (rows from 0): a store filled by `setData` alone shows its last row. `setMaxRowCount( n )` keeps the rows 0 to n-1.
+- Migration: an application that worked around the missing last row (a `setData` on one row more, a `setMaxRowCount( count + 1 )`...) now gets an empty row at the end: check the callers and take the workaround off.
+- After a change of the store, the selection keeps its cells that are still in the grid, empty ones too: Enter after an edit goes on to the next row, even when the `cellChange` handler writes another cell. The cells of the rows removed leave the selection, with a `selectionChange`.
+- A cell of type `date` whose value is a text (`"2026-03-15"`, as json gives it) shows the date, and its editor holds it; a text that is not a date is shown as it is. The same in a Gridview, for `date` and `date-time`: the rows are drawn.
+- `setStore( store )` detaches the store it replaces: a change of the old store no longer draws the sheet again, and no longer keeps it alive (`setStore( null )` too).
+- `cellClassifier` gives its classes to the cells of a fixed column and to the empty cells too; the classes of `rowClassifier` go on the fixed part of the row too. The `cls` of a column goes on each of its cells (`.cell`), as in a Gridview.
+- With the column 0 fixed, the keyboard keeps the selected row in view: the sheet scrolls on a cell of the row out of the fixed part.
+- The keyboard navigation (arrows, Home, End, page up and down) of an empty sheet, or of a sheet without a store, selects nothing and fires no `selectionChange`.
+- With nothing selected, down, page down, left, right and Home start at the first cell; up, page up and End at the last row.
+- With several cells selected (`selectItem( row, col, true )`), up starts from the top cell and down from the bottom one, in its own column, whatever the order of the selection.
+- The rows from 524 288 on keep their number (2^19, where the id of a cell turns negative): the store moves them on `removeRow`, the selection and `getSelection( )` give their number. A sheet holds up to 1 048 576 rows and 4 096 columns.
+- The columns given (`props.columns`) are copied, as in a Gridview: the sheet writes its widths and flex in its own copies, the caller's objects stay as given. `getColumns( )` gives copies of the columns as the sheet holds them (the widths dragged or computed for the flex columns, flex). Migration: code that read its own column objects to know the widths reads `getColumns( )`.
+
+### SVG
+
+- `SvgPath.arc( x, y, r, 0, 360 )` draws the whole circle. An arc drawn counter-clockwise (`clockwise` false), or clockwise past 0 (90 to 0), covers the angle in its direction: three quarters for 0 to 90 counter-clockwise.
+
+### Router
+
+- `parseRoute`: the characters of a fixed segment, and of the extension of `:name.ext`, are themselves: `"/file.json"` matches `/file.json` only, `"/c++"` is a route. A route that needs the syntax of regular expressions is given as a `RegExp`.
+
+### Keyboard
+
+- Backspace removes the selection when there is one, else the character before the caret; at the start of the text it changes nothing and the caret stays there.
+- A key that does not change the text (backspace at the start) fires no `input` nor `change`.
+- `!` and `§` swap their places: `!` on the page of the signs (after `` ` ``), `§` on the first key of the row of the digits with shift.
+
+### Drag and drop
+
+- The copy of a dragged component follows the pointer, at its size, over the page (`.dragged`: `position: fixed`, the pointer goes through it); it no longer stretches the page. It has no `id`.
+
+### Gantt
+
+- `setTasks` keeps the selection while its task is shown: when the task selected is not among the tasks shown, `getSelection( )` gives `undefined`, without `selectionChange`, as `Planner.setEvents`.
+- The line of now follows the time: it is placed again each minute.
+- A bar stretched by an end stops on the step (the day, the hour by hours) next to its other end: a task of 14:00 to 17:00 stretched by days ends at the end of its day, a start pushed against an end at 10:20 stops at the midnight of that day. Such a task can be shorter than a step.
+
+### Component
+
+- `Component.createElement` (JSX) calls a function given in place of a class as a callback, an arrow function too, with the attributes and the children in `content`, and returns what it gives; a class of component is built with `new`. The callback returns a `Component` or an array of them.
+- `clsprefix` is deprecated, to be removed: x4 never sets it, it is always `undefined`. Migration: a subclass that reads it gets `undefined`, take the read off.
+- The prop `disabled` disables the component from its construction: `isDisabled( )` is true at once, a component that never enters the document is disabled. A derived class whose `enable( )` needs its children gets `enable( false )` when the component enters the document, while it is still disabled: an `enable( )` made before, or between two insertions, stays. Migration: an application that called `enable( false )` after the insertion, or `enable( )` again after putting a component back in the document, can take that call off.
+
+### Dialog
+
+- `showAsync( )` takes its listeners off when the opening ends: the same dialog opened again by `showAsync` resolves with the button clicked at that opening, and a later `show( )` is not closed by a button. Migration: an application that made a new dialog for each `showAsync` can keep the same one.
+
 ## 2.3.33 (2026-11-19)
 
 ### Package

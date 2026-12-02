@@ -14,31 +14,46 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-export const COMPONENT = Symbol( "component" );
+export const COMPONENT = Symbol( "component" );		// the key of its component on an element: dom[COMPONENT]
 
-/** @ignore this events must be defined on domNode (do not bubble) */
+/**
+ * @ignore the events that stay on their node.
+ * 1: a DOM event, stopped at its node when the browser does not bubble it;
+ * 2: an event of x4, for its node only.
+ */
 export const unbubbleEvents = {
 	mouseleave: 1, mouseenter: 1, load: 1, unload: 1, scroll: 1, focus: 1, blur: 1, rowexit: 1, beforeunload: 1, stop: 1,
 	dragdrop: 1, dragenter: 1, dragexit: 1, draggesture: 1, dragover: 1, contextmenu: 1, created: 2, removed: 2, resized: 2
 };
 
+/**
+ * A handler of a DOM event given to addEvent.
+ */
 export type DOMEventHandler = ( ev: Event ) => void;
-type EventEntry = Record<string,DOMEventHandler | DOMEventHandler[]>;
-
-const event_handlers = new WeakMap<Node,EventEntry>( );
 
 /**
- * handle dom mutations
+ * The handlers of a node by event name: one, or an array when there are several.
  */
+type EventEntry = Record<string,DOMEventHandler | DOMEventHandler[]>;
 
-let mutObserver: MutationObserver = null;
+const event_handlers = new WeakMap<Node,EventEntry>( );		// the handlers of each node, by event name
 
+// ### DOM mutations ###########################################################
+
+let mutObserver: MutationObserver = null;		// watches the whole document, made at the first addEvent
+
+/**
+ * Sends "created" to the nodes that enter the document and "removed" to those that leave it,
+ * their descendants included. A node that leaves it runs the cleanUp of its component before
+ * its "removed".
+ */
 const observeMutation = (mutations: MutationRecord[], observer: MutationObserver): void => {
 
-	// moves are handled this way
+	// sorts the nodes of all the records: removed then added back is a move, added then
+	// removed is nothing
 	const added   = new Set<Node>( );
 	const removed = new Set<Node>( );
-	const moved   = new Set<Node>( );		// out of their place and back in the document in the same task
+	const moved   = new Set<Node>( );		// out of their place and back in the document in the same records
 
 	for( const mutation of mutations ) {
 		if( mutation.type == "childList" ) {
@@ -63,6 +78,7 @@ const observeMutation = (mutations: MutationRecord[], observer: MutationObserver
 		}
 	}
 
+	// sends the event only to a node that listens to it
 	const sendEvent = ( node: Node, code: "created" | "removed" ) => {
 		const store = event_handlers.get( node );
 		if ( store && store[code] ) {
@@ -70,6 +86,8 @@ const observeMutation = (mutations: MutationRecord[], observer: MutationObserver
 		}
 	}
 
+	// a node and its descendants: "created" goes to the parent first, "removed" to the
+	// children first
 	const notify = ( node: Node, create: boolean ) => {
 
 		// a node that was only moved was created before, as all that it holds,
@@ -86,28 +104,34 @@ const observeMutation = (mutations: MutationRecord[], observer: MutationObserver
 			notify( c, create );
 		}
 
+		// out of the document: its component stops its timers and runs its cleanup functions
 		if( !create ) {
 			const core = (node as any)[COMPONENT];
-			if( core && core.cleanUp ) {	//<yes: dirty hack
-				core.cleanUp(); 
+			if( core && core.cleanUp ) {
+				core.cleanUp();
 			}
 
 			sendEvent( node, "removed" );
 		}
 	}
 
-	added.forEach( n => { if( n.isConnected ) notify( n, true ); } );
-	removed.forEach( n => { if( !n.isConnected ) notify( n, false ); } );
+	// only the nodes still in the document (added) or still out of it (removed) when this runs
+	added.forEach( n => { if( n.isConnected ) {
+		notify( n, true );
+	} } );
+	removed.forEach( n => { if( !n.isConnected ) {
+		notify( n, false );
+	} } );
 }
 
+// ### Size changes ############################################################
 
+let sizeObserver: ResizeObserver = null;		// watches the nodes that listen to "resized", made at the first one
 
 /**
- * 
+ * Sends "resized" to each node that changed size, unless its offsetParent is null (not
+ * displayed, or in position fixed).
  */
-
-let sizeObserver: ResizeObserver = null;
-
 function observeSize(entries: ResizeObserverEntry[]) {
 	entries.forEach((entry) => {
 		let dom = entry.target as HTMLElement;
@@ -118,12 +142,12 @@ function observeSize(entries: ResizeObserverEntry[]) {
 }
 
 /**
- * Manually dispatches an event through the custom event system.
- * Simulates bubbling unless the event type is in the unbubbleEvents list.
- * 
- * @param ev - The event to dispatch.
+ * The native listener of every node that has handlers: calls the handlers of the target, then
+ * those of its ancestors up to the document (excluded), unless unbubbleEvents keeps the event
+ * on its node. preventDefault( ) stops the walk; stopPropagation( ) does not.
+ *
+ * @param ev - The event received.
  */
-
 export function dispatchEvent(ev: Event) {
 
 	// 2: an event of x4, for its node only.
@@ -131,6 +155,7 @@ export function dispatchEvent(ev: Event) {
 	const flag = (unbubbleEvents as any)[ev.type];
 	const noup = flag===2 || ( flag===1 && !ev.bubbles );
 
+	// from the target up: the handlers of each node, in the order they were added
 	let target = ev.target as Node;
 
 	while (target) {
@@ -148,6 +173,7 @@ export function dispatchEvent(ev: Event) {
 					callback( ev );
 				}
 
+				// prevented, or kept on its node: the ancestors are not called
 				if ( ev.defaultPrevented || noup) {
 					break;
 				}
@@ -164,27 +190,29 @@ export function dispatchEvent(ev: Event) {
 }
 
 /**
- * Registers an event handler for a specific node.
- * Automatically initializes MutationObserver or ResizeObserver if special events 
- * ('created', 'removed', 'resized') are requested.
- * 
+ * Adds a handler of an event to a node, after the ones it has. "created" and "removed" are sent
+ * by a MutationObserver on the document, "resized" by a ResizeObserver on the node.
+ *
  * @param node - The target DOM node.
  * @param name - The name of the event to listen for.
  * @param handler - The function to call when the event occurs.
- * @param prepend - Whether to prepend the handler to the list (default: false).
+ * @param prepend - Not read: the handler always goes after the others.
  */
-
 export function addEvent( node: Node, name: string, handler: DOMEventHandler, prepend = false ) {
 
+	// the observer of the document, made once, for created and removed
 	if( !mutObserver ) {
 		mutObserver = new MutationObserver( observeMutation )
 		//document.documentElement exists even when document.body is not present
 		mutObserver.observe( document.documentElement, {childList: true,subtree: true} );
 	}
-	
+
+	// resized: the size observer, made once, watches the node. The element of a component that
+	// listens to created or removed gets the class x4:mut, to resized x4:sze: a mark seen in
+	// the inspector, no style of x4 reads it
 	if( name=="removed" || name=="created" ) {
 		const core = (node as any)[COMPONENT];
-		if( core && core.addClass ) {	//<yes: dirty hack
+		if( core && core.addClass ) {
 			core.addClass( "x4:mut")
 		}
 	}
@@ -194,14 +222,14 @@ export function addEvent( node: Node, name: string, handler: DOMEventHandler, pr
 		}
 
 		const core = (node as any)[COMPONENT];
-		if( core && core.addClass ) {	//<yes: dirty hack
+		if( core && core.addClass ) {
 			core.addClass( "x4:sze")
 		}
 
 		sizeObserver.observe( node as Element );
 	}
 
-
+	// one native listener per node and event name: dispatchEvent calls the handlers stored here
 	let store = event_handlers.get( node );
 	if( !store ) {
 		store = {}
@@ -224,16 +252,15 @@ export function addEvent( node: Node, name: string, handler: DOMEventHandler, pr
 }
 
 /**
- * 
+ * The DOM events a node can listen to, by name, with the type of their event; the events of x4
+ * at the end.
  */
-
 export interface GlobalDOMEvents {
 
 	/**
 	 * Fires when the user aborts the download.
 	 * @param ev The event.
 	 */
-
 	abort?: (ev: UIEvent) => any;
 	animationcancel?: (ev: AnimationEvent) => any;
 	animationend?: (ev: AnimationEvent) => any;
@@ -379,7 +406,7 @@ export interface GlobalDOMEvents {
 	 */
 	loadedmetadata?: (ev: Event) => any;
 	/**
-	 * Occurs when Internet Explorer begins looking for media data.
+	 * Occurs when the browser begins looking for media data.
 	 * @param ev The event.
 	 */
 	loadstart?: (ev: Event) => any;
@@ -454,7 +481,7 @@ export interface GlobalDOMEvents {
 	 * @param ev The event.
 	 */
 	reset?: (ev: Event) => any;
-	//resize?: (ev: UIEvent) => any;	remove to avoid errors with sizechange event
+	// no resize: left out to avoid errors with the size event of x4 (resized)
 
 	/**
 	 * Fires when the user repositions the scroll box in the scroll bar on the object.
@@ -520,11 +547,9 @@ export interface GlobalDOMEvents {
 	waiting?: (ev: Event) => any;
 	wheel?: (ev: WheelEvent) => any;
 
-	/**
-	 * custom x4 events
-	 */
+	// the events of x4, for their node only
 
-	resized?: (ev: Event) => void;			// occurs when size changed
-	created?: ( ev: Event ) => void;		// occurs when inserted in the dom
-	removed?: ( ev: Event ) => void;		// occurs when removed from dom
+	resized?: (ev: Event) => void;			// its size changed, while it has an offsetParent
+	created?: ( ev: Event ) => void;		// it entered the document (not after a move)
+	removed?: ( ev: Event ) => void;		// it left the document (not for a move)
 }

@@ -22,26 +22,28 @@ import { HBox, VBox, StackBox, Box } from '../boxes/boxes';
 import "./tabs.module.scss"
 
 /**
- * 
+ * Builds the page of a tab, at its first selection.
  */
-
 type callback = ( ) => Component;
 
 export interface TabItem {
-	name: string;
-	title: string;
+	name: string;					// identifies the tab and its page
+	title: string;					// the text of the tab
 	icon?: string;
-	content: Component | callback;
-	cls?: string;	// button class
+	content: Component | callback;	// the page, or its builder called at the first selection
+	cls?: string;					// button class
 }
 
 /**
- * 
+ * The button of a tab: an outline button, with the title and the icon of its item; its
+ * attribute data-tabname holds the name of the item.
  */
-
 class CTab extends Button {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the button of item; props carries the click.
+	 */
 	constructor( props: ButtonProps, item: TabItem ) {
 		super( props );
 
@@ -49,40 +51,38 @@ class CTab extends Button {
 		if( item.cls ) {
 			this.addClass( item.cls );
 		}
-		
+
 		this.setIcon( item.icon );
 		this.setText( item.title );
 		this.setData( "tabname", item.name );
 	}
 }
 
-/**
- * 
- */
-
 interface TablistClickEvent extends CoreEvent {
-	name: string;
+	name: string;		// the name of the tab clicked
 }
 
 interface TablistProps extends ComponentProps {
-	vertical?: boolean;
+	vertical?: boolean;		// not read
 	click: ( ev: TablistClickEvent ) => void;
 }
 
 interface TablistEvents extends ComponentEvents {
-	click: TablistClickEvent;
+	click: TablistClickEvent;		// a tab was clicked
 }
 
 /**
  * bar containing buttons
  * @internal
  */
-
 class CTabList extends HBox<TablistProps,TablistEvents> {
 	static classPrefix = "x4";
 
-	private _selitem: Button;
-	
+	#selitem: Button;		// the tab marked selected; undefined: none
+
+	/**
+	 * Builds a button per item.
+	 */
 	constructor( props: TablistProps, items: TabItem[] ) {
 		super( props );
 
@@ -90,24 +90,35 @@ class CTabList extends HBox<TablistProps,TablistEvents> {
 		this.mapPropEvents( props, "click" );
 	}
 
-	private _on_click( ev: EvClick ) {
+	/**
+	 * A tab clicked: fires `click` with its name; selects nothing.
+	 */
+	#on_click( ev: EvClick ) {
 		const name = (ev.source as Component).getData( "tabname" );
 		this.fire( "click", {name} );
 	}
 
+	/**
+	 * Marks the tab of that name selected, and no other; an unknown name leaves none selected.
+	 */
 	select( name: string ) {
+		// the previous one loses the mark
 		const tab = this.query<Button>( `[data-tabname="${name}"]` );
-		if( this._selitem ) {
-			this._selitem.setClass( "selected", false );
+		if( this.#selitem ) {
+			this.#selitem.setClass( "selected", false );
 		}
 
-		this._selitem = tab;
-		
-		if( this._selitem ) {
-			this._selitem.setClass( "selected", true );
+		// the new one gets it
+		this.#selitem = tab;
+
+		if( this.#selitem ) {
+			this.#selitem.setClass( "selected", true );
 		}
 	}
 
+	/**
+	 * Replaces all the tabs by one per item.
+	 */
 	setItems( items: TabItem[ ] ) {
 		this.clearContent( );
 		items.forEach( tab => {
@@ -115,12 +126,18 @@ class CTabList extends HBox<TablistProps,TablistEvents> {
 		})
 	}
 
+	/**
+	 * Adds the tab of an item at the end.
+	 */
 	addItem( tab: TabItem ) {
 		this.appendContent( new CTab( {
-			click: ( ev ) => this._on_click( ev ),
+			click: ( ev ) => this.#on_click( ev ),
 		}, tab ) );
 	}
 
+	/**
+	 * Removes the tab of that name; an unknown name does nothing.
+	 */
 	removeItem( name: string ) {
 		const tab = this.query<Button>( `[data-tabname="${name}"]` );
 		if( tab ) {
@@ -129,19 +146,15 @@ class CTabList extends HBox<TablistProps,TablistEvents> {
 	}
 }
 
-
-/**
- * 
- */
-
 interface TabsProps extends Omit<ComponentProps,"content"> {
-	default: string;
+	default: string;		// the name of the tab selected at start
 	items: TabItem[];
-	vertical?: boolean;
+	vertical?: boolean;		// true: the tabs on the left of the pages
 }
 
 /**
- * 
+ * A bar of tabs over a stack of pages: a click on a tab shows its page.
+ *
  * @cssvar
  * ```
  * --tab-border-selected
@@ -152,93 +165,105 @@ interface TabsProps extends Omit<ComponentProps,"content"> {
  * --tab-icon-color
  * ```
  */
-
 export class Tabs extends Box<TabsProps> {
 	static classPrefix = "x4";
 
-	private _list: CTabList;
-	private _stack: StackBox;
-	private _current: string;
+	#list: CTabList;		// the bar of tabs
+	#stack: StackBox;		// the pages, one shown at a time
+	#current: string;		// the name of the selected tab; undefined until one is selected
 
+	/**
+	 * Builds the tabs and their pages, and selects props.default.
+	 */
 	constructor( props: TabsProps ) {
 		super( props );
 
 		this.setClass( "vertical", props.vertical ?? false );
-		
+
+		// the pages: a name and a content each
 		const pages = props.items?.map( x => {
 			return {
 				name: x.name,
 				content: x.content ,
 			}
 		});
-		
+
+		// the bar, then the stack: a click on a tab selects it
 		this.setContent( [
-			this._list = new CTabList( { 
-				click: ( ev ) => this._onclick( ev ) }, 
+			this.#list = new CTabList( { 
+				click: ( ev ) => this.#onclick( ev ) }, 
 				props.items
 			),
-			this._stack = new StackBox( { 
+			this.#stack = new StackBox( { 
 				cls: "body x4flex", 
 				default: props.default,
 				items: pages,  
 			} ),
 		]);
 
+		// the default tab, selected (the stack shows its page already)
 		if( props.default ) {
 			this.selectTab( props.default );
 		}
 	}
 
+	/**
+	 * Selects a tab and shows its page, built at its first selection; no event. An unknown name
+	 * selects no tab and shows no page.
+	 */
 	selectTab( name: string ) {
-		this._list.select( name );
-		this._stack.select( name );
-		this._current = name;
+		this.#list.select( name );
+		this.#stack.select( name );
+		this.#current = name;
 	}
 
-	private _onclick( ev: TablistClickEvent ) {
+	/**
+	 * A tab clicked: it is selected.
+	 */
+	#onclick( ev: TablistClickEvent ) {
 		this.selectTab( ev.name );
 	}
 
 	/**
-	 * 
+	 * The content of a tab: its page, or its builder while it was never selected; null for an
+	 * unknown name.
 	 */
-	
 	getTab( name: string ) {
-		return this._stack.getPage( name );
-	}
-
-	getCurTab( ) {
-		return this._current;
+		return this.#stack.getPage( name );
 	}
 
 	/**
-	 * 
+	 * The name of the selected tab; undefined until one is selected.
 	 */
+	getCurTab( ) {
+		return this.#current;
+	}
 
+	/**
+	 * Adds a tab at the end; the first tab of an empty Tabs is selected.
+	 */
 	addTab( item: TabItem ) {
-		this._list.addItem( item );
-		this._stack.addItem( { name: item.name, content: item.content } );
+		this.#list.addItem( item );
+		this.#stack.addItem( { name: item.name, content: item.content } );
 
-		if( this._stack.getPageCount( )==1 ) {
+		// the only page: selected
+		if( this.#stack.getPageCount( )==1 ) {
 			this.selectTab( item.name );
 		}
 	}
 
 	/**
-	 * 
+	 * Removes a tab and its page; no other tab is selected in its place.
 	 */
-
 	removeTab( name: string ) {
-		this._list.removeItem( name );
-		this._stack.removeItem( name );
+		this.#list.removeItem( name );
+		this.#stack.removeItem( name );
 	}
 
 	/**
-	 * 
+	 * The names of the tabs, in order.
 	 */
-
 	enumTabs( ): string[] {
-		return this._stack.enumPageNames( );
+		return this.#stack.enumPageNames( );
 	}
 }
-

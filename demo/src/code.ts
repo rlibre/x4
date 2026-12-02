@@ -147,7 +147,7 @@ export class CodeView extends VBox<CodeViewProps> {
 				new Flex( ),
 				this.refs.copy = new Button( { cls: "copy", label: texts( ).copy, click: ( ) => this.copy( ) } ),
 			] } ),
-			this.refs.pre = new Component( { tag: "pre" } ),
+			this.refs.pre = new Component( { tag: "pre", cls: "code" } ),
 		] );
 
 		this.showTab( "ts" );

@@ -3,7 +3,7 @@
  *  \  \/  /  / _
  *   \    /  /_| |_
  *   /    \____   _|  
- *  /__/\__\   |_|.2
+ *  /__/\__\   |_|
  * 
  * @file tag.ts
  * @author Etienne Cochard 
@@ -14,7 +14,6 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-
 import { ComponentProps } from '../../core/component';
 import { UnsafeHtml } from '../../core/core_tools';
 import { HBox } from '../boxes/boxes';
@@ -23,14 +22,14 @@ import { SimpleText } from '../label/label';
 
 import "./tag.module.scss";
 
-
 export interface TagProps extends ComponentProps {
 	label?: string | UnsafeHtml;
 	icon?: string;
 }
 
 /**
- * 
+ * A small badge: an icon and a text.
+ *
  * @cssvar
  * ```
  * --tag-border
@@ -39,10 +38,12 @@ export interface TagProps extends ComponentProps {
  * --tag-icon-color
  * ```
  */
-
 export class Tag extends HBox<TagProps> {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the icon and the text; props.content is replaced by them.
+	 */
 	constructor( props: TagProps ) {
 		super( props );
 

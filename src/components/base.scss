@@ -45,10 +45,20 @@
 	@extend %fit;
 }
 
+// the copy of a component dragged (dragManager): out of the flow, under the pointer, over the
+// popups; the pointer goes through it to the targets below
+.dragged {
+	position: fixed;
+	pointer-events: none;
+	z-index: 1000;
+	margin: 0;
+}
+
 @keyframes rotating {
 	from {
 	  transform: rotate(0deg);
 	}
+
 	to {
 	  transform: rotate(360deg);
 	}
@@ -92,7 +102,6 @@
     }
 }
 
-
 .x4rotate {
 	animation: rotating 2s linear infinite;
 }
@@ -110,8 +119,7 @@ option:checked {
   	color: var( --accent-color );
 }
 
-
-// :: label-top ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+// ### label-top ###############################################################
 // The label above its field, smaller and discreet, darker while the field has the focus: the
 // class label-top on a TextEdit (an AutoComplete), a Combobox, a TextArea, or on any box that
 // holds them (a Form, the main view: all the application). labelWidth is not used.

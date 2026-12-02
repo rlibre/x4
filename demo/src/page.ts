@@ -97,7 +97,7 @@ export class ComponentPage extends VBox<ComponentPageProps> {
 		this.setContent( [
 			new Label( { cls: "name", text: doc.name } ),
 			new SimpleText( { cls: "description", text: descriptionText( doc.name ) } ),
-			new Component( { tag: "pre", cls: "import", content: unsafeHtml( highlight( `import { ${imports.join( ", " )} } from "${doc.module ?? "x4js"}"` ) ) } ),
+			new Component( { tag: "pre", cls: "import code", content: unsafeHtml( highlight( `import { ${imports.join( ", " )} } from "${doc.module ?? "x4js"}"` ) ) } ),
 			...this.makeUsage( doc ),
 			new Label( { cls: "section", text: texts( ).examples } ),
 			...doc.demos.map( demo => new DemoCard( { route, demo, expand: doc.expand } ) ),

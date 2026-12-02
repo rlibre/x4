@@ -14,7 +14,6 @@
  * that can be found in the LICENSE file or at https://opensource.org/licenses/MIT.
  **/
 
-
 :root {
 	// from the theme: a dark theme (its scale --color-primary-* reversed) gives a dark grid
 	--spreadsheet-background: var( --background-primary );
@@ -50,8 +49,6 @@
 
 	--spreadsheet-fix-border: var( --accent-background );
 }
-
-
 
 .x4spreadsheet {
 
@@ -197,7 +194,6 @@
 				}
 			}
 
-
 		}
 	}
 
@@ -230,7 +226,6 @@
 		background-color: var( --spreadsheet-header-cell-background );
 		touch-action: none;
 
-		
 		left: calc( var( --fixed-width ) + var( --left ) );
 		&.fixed {
 			left: 0;

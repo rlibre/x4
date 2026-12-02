@@ -39,21 +39,11 @@ Left from the colours that did not follow the scale `--color-primary-*` (reporte
 Found by a review of the sources on 2026-10-13. Each one is a real defect, but an application may have been written around it: to do in a version that says so.
 
 - `addDOMEvent( name, handler, prepend )`: `prepend` is not read by `addEvent` (`core_dom.ts`), the handler always goes last. Honouring it puts first the handlers of the applications that pass `true`. In x4 itself only `DropdownList` passes it (`combobox.ts`, its `mousedown`), on a node where it is the only handler unless `dom_events` has one.
-- A DOM handler is called once for each ancestor that listens to the same event (`dispatchEvent`, `core_dom.ts`): every node that has a handler has its own native listener, and each of them walks again from the target to the top. Enter on a `Button` in a `Dialog` (both listen to `keydown`) clicks the button twice. Seen on 2026-10-21: the backspace of `Keyboard` erased two letters (its key listens to `pointerdown` for its autorepeat, the keyboard too); worked around in `Keyboard`, which skips an event it already handled. To walk once for an event (e.g. a mark on the event, set by the first walk) changes how many times the handlers of every application are called. Seen in Timex (2026-10-21): Enter on a button of a `Dialog` fired two `btnclick`, OK added the entry twice; worked around by a flag `busy` in the `btnclick` (`entry-dialog.ts`, `preview.ts`). Expected there: one walk for an event, e.g. a `WeakSet` of the events already walked, at the top of `dispatchEvent`.
+- A DOM handler is called once for each ancestor that listens to the same event (`dispatchEvent`, `core_dom.ts`): every node that has a handler has its own native listener, and each of them walks again from the target to the top. Enter on a `Button` in a `Dialog` (both listen to `keydown`) clicks the button twice. Seen on 2026-10-21: the backspace of `Keyboard` erased two letters (its key listens to `pointerdown` for its autorepeat, the keyboard too); worked around in `Keyboard`, which skips an event it already handled. To walk once for an event (e.g. a mark on the event, set by the first walk) changes how many times the handlers of every application are called. Seen in Timex (2026-10-21): Enter on a button of a `Dialog` fired two `btnclick`, OK added the entry twice; worked around by a flag `busy` in the `btnclick` (`entry-dialog.ts`, `preview.ts`). Expected there: one walk for an event, e.g. a `WeakSet` of the events already walked, at the top of `dispatchEvent`. Seen again on 2026-12-02: a double click on a header of a `Gridview` sorts twice (the header cell and the grid both listen to `dblclick`); hidden by the delay of 50 ms of its sort (a named timer: the second call replaces the first). A check with a child and its parent both listening to `click`: each handler called twice.
 - `ev.stopPropagation( )` in a handler does not stop this walk: only `preventDefault( )` does (`core_dom.ts`). The handlers of the ancestors are still called: a click on the arrow of a `Treeview` folder, whose handler stops the propagation, also selects the line. To test `ev.cancelBubble` in the walk would stop the handlers of the ancestors of every application that calls `stopPropagation( )`. Seen in Timex (2026-10-21): to stop Enter in a `textarea` before the `Dialog`, `preventDefault( )` is needed, which also takes off the new line; worked around by `preventDefault( )` + `stopPropagation( )`, then the new line put back with `setRangeText` (`entry-dialog.ts`, `noteKey`).
+- To remove: `setWaitCursor( wait )` (core_tools.ts), asked on 2026-12-02; marked `@deprecated` in 2.3.34 (changelog, aicontext), to remove in a later version. x4 no longer calls it (Gridview, its only caller, dropped its wait cursor: set and taken off in the same task around a synchronous sort, it never showed). It writes `document.body.style.cursor` to "wait", then to "default" instead of emptying it: a cursor set by the application on `body` is lost. Public (aicontext.md, core_tools header): its removal goes in the changelog with a migration note (`document.body.style.cursor = "wait"`, then `""`), aicontext and the header of core_tools updated.
+- To remove: `clsprefix` (component.ts, `protected readonly`), asked on 2026-12-02; marked `@deprecated` in 2.3.34 (changelog, aicontext), to remove in a later version. Never set nor read by x4: always `undefined`; a subclass can only read it. Its removal goes in the changelog with a migration note (a subclass that reads it: take the read off), aicontext and types/x4.d.ts updated.
 - `prependContent( [a, b, c] )` puts the items in the reverse order (`c b a`): each one is inserted first, one after the other (`component.ts`). An application that gives its array reversed, to get the order it wants, would get the other one. In x4 itself the only call gives one item (`Listbox.appendItem`).
-
-## Spreadsheet
-
-Found by the review of 2026-10-13, put on hold on 2026-10-14. "Seen" means reproduced in the browser (projets/x4test), "read" means followed in the code only.
-
-- `Store.setData` keeps a row index as the count of rows: `if( row > _maxrows ) _maxrows = row`. Filled by `setData` alone, a store has one row less than it holds, and its last row is never shown nor editable (read). `setMaxRowCount` that reduces keeps the row of index `rows` in the map (`row <= rows`), which comes back if the count grows again.
-- After a change of the store, the selection keeps only the cells that hold data (`hasData`): a selected empty cell leaves it without `selectionChange`. When the `cellChange` handler of an application writes another cell, Enter after an edit sends the selection to the row 0 (read).
-- A column of type `date` whose value is a string makes `Intl.DateTimeFormat.format` throw, and no row is drawn; the editor of such a cell starts empty (read). The `Gridview` turns such a string into a `Date`.
-- `setStore` does not detach the store it replaces: the closure given to `off` is a new one. The old store still redraws the grid and keeps it alive; after `setStore( null )`, a change of the old store throws (read).
-- `navigate` on a store without rows selects the row 0, or the row -1 (End, arrows up, left, right), with a `selectionChange` (read). The `Gridview` returns when there is no row.
-- `cellClassifier` is not applied to a fixed column, nor called for an empty cell; `rowClassifier` is not applied to the cells of the fixed part (read).
-- `_scrollToIndex` calls `scrollIntoView` on the cell of column 0, which is in the fixed part when that column is fixed (plausible: the root of the grid may scroll).
 
 ## DockingView
 
@@ -167,6 +157,272 @@ Reported by the agent that built the gallery, in demo (2026-10-21): read, not ch
 ## Tabs that can be closed
 
 - Asked on 2026-11-06: an option `closable` that gives a tab a small cross, and an event when a tab is closed. Today a tab is only removed by the code (`removeTab( name )`). To decide: the option on `Tabs` (all its tabs) or on each `TabItem`; the event before the tab goes (`preventDefault( )` keeps it, to ask to save first) or after; which tab is shown then.
+
+## Persistence of the columns of a grid
+
+- Asked on 2026-12-02. Gridview and Spreadsheet copy the columns given (`props.columns`) and give them back by `getColumns( )`, as copies (widths dragged or computed for the flex ones, flex; titles for Gridview). Nothing more: no event when the user sizes a column, no way to give saved widths back to a grid already built, the sort of the moment not readable in TypeScript (`sens` is not in `GridColumn`). To decide: what is kept (widths, flex, order, sort, hidden columns?), an event to know when to save, the API to restore; the same for both (shared code, block 6).
+
+## Multiple selection in Spreadsheet
+
+- Asked on 2026-12-02. The selection of a Spreadsheet is already a set of cells (`#selection: Set<number>`, by `mkid( row, col )`), but a click, the keys and the edition take one cell: three `//TODO: multiselection` in its pointer handlers (spreadsheet.ts:519, :535, :561). To decide: a prop `multisel` as Gridview's; what is selected (cells, a rectangle by Shift + click, whole rows or columns by their header?); Ctrl + click, Shift + arrows, Ctrl + A; what `getSelection( )` and `selectionChange` give then; copy and delete on several cells.
+
+## The tests of x4 in a folder of their own, kept
+
+- Asked on 2026-12-02. The 75 tests of x4 (Playwright, `projets/x4test/test/*.mjs`) and their page live in `projets/`, which git ignores (`.gitignore:8`): they have no history and are not with x4. To decide: a folder of the repository for them (with their page and what it builds), kept in git, and how they are run (before a release?). `tst/` at the root is ignored too (`.gitignore:6`; it holds `monaco/` and `states/`). With it: their move to TypeScript (see projets/x4test/todo.md).
+
+## Bringing x4 to its coding rules (aicoding.md)
+
+Audit of 2026-12-02 (src/ and cli/, 165 files; counts by searches, about ±10 %, details in C:\temp\x4-audit\). The plan, a block at a time, each one checked (tsc, x4test build, the tests of the components touched). No public or protected name changes: only what applications cannot see.
+
+The format, the braces, the private names, the comments (block 4) and the indentation in tabs are done (2026-12-02), all but core_pdf.ts (block 8); the scripts and their checks are in C:\temp\x4-format\, the review diffs in C:\temp\x4-format\review\. The bugs seen while commenting are in the section below. What is left:
+
+- The `m_` members that are not private, part of the API: `m_model`, `m_fields`, `m_records`, `m_proxy`, `m_rec_index` of DataStore; `m_index`, `m_store`, `m_model`, `m_sort`, `m_filter`, `m_props` of DataView; `m_props` of DataProxy (core_data); `m_style` of ComputedStyle (core_styles). To rename in a version that says so, with their migration.
+
+4. Done on 2026-12-02, except core_pdf.ts (with block 8). Comments, file by file, the largest first (planner done on 2026-12-02, its tone approved; then gridview, spreadsheet, colorpicker, mapview, video, core_tools, cli): a `/** */` on the ~800 functions without one (149 empty blocks), the `//` comments of the 396 members, the pseudo-code in the bodies; the code left commented out removed (gridview.ts:631, core_pdf.ts:1565, core_data.ts:412, checkbox.ts:110, spreadsheet.ts:876 and :931, textedit.ts:46); the 17 lines of comments not in English; the 3 comments that name their caller (core_shortcuts.ts:28, core_events.ts:58, header.ts:22).
+5. Readability: the 17 long conditions named (dockingview, input, core_pdf, carousel), the bit tricks commented (core_colors, core_pdf; spreadsheet done on 2026-12-02: `mkid` read back by `rowOf` / `colOf` only), the 24 nested ternaries as `if` (core_pdf, chart, planner, core_shortcuts); the `//<yes: dirty hack` of core_dom.ts explained.
+6. Duplicates: `hasTime` (gantt, planner) in core_tools; the clamps of dockingview by `clamp`; `new Intl.RelativeTimeFormat` of timeline.ts by a format of core_tools. Gridview and Spreadsheet share ~284 lines (wheel, fixed columns, headers...): a shared part to design first, apart. With it, `GridColumn.width` optional for a flex column (asked on 2026-12-02): `#updateFlexs` writes over the value given, the caller writes a width that is not read.
+7. Colours of the components: the 47 raw colours (colorpicker, chart, keyboard, carousel, colorinput) and the 4 `color-mix` through variables; the 49 variables missing from `@cssvar` (messages, carousel, chart, gridview, spreadsheet); the 112 rules that read a global variable directly (dialog, listbox, menu, btngroup, treeview) through a variable of the component. New variables only: the existing ones keep their names.
+8. core_pdf.ts, written in another style (no semicolons, several statements a line, multiple declarations): the whole file, after the blocks above.
+
+## Bugs found while commenting (block 4): to check, then fix
+
+Seen by reading the code, not reproduced yet. Each one: reproduce in x4test, then propose the fix. [checked] = seen in the code by the main session.
+
+DataStore, DataView, DataModel (core_data.ts):
+
+- `DataModel._convertField`: `bool` is not converted (TODO in the code); `array` is not either (a warning in the console for each value).
+- `DataView.forEach`: the second argument of the callback is the position in the store, not the row of the view (intended?).
+- `DataModel.addField` on an instance of a subclass: the metas are kept on the class, the fields added go to every instance of that class.
+- `_getMetas`: with a subclass without decorators between (`C extends DataModel`, `D extends C` decorated), `pctor[metaFields]` is `undefined` and `pmetas.fields` throws a TypeError. Its `create` parameter is never read.
+- `_getMetas`: a "direct DataModel" is found by `ctor.name=="DataModel"`: it depends on `keepNames` (set by cli/build-options.mjs); another bundler that minifies breaks it.
+- `DataStore.append` does not check that the id is new: a duplicate spoils the binary search of `indexOfId`.
+
+Chart (chart.ts):
+
+- Click, stacked: a missing value sends `value: undefined` while the tooltip shows 0 (`value( s, p.i ) ?? 0`).
+- `chartFormatUnit`: the unit is chosen before the rounding: 999.995 gives "1,000", not "1k".
+- `#render`: the legend of a pie lists every value of the first serie, those ≤ 0 or missing too, which have no slice.
+- `#drawXY`, stacked: a value of 0 draws a bar of no height that still gets a colour and a tooltip.
+
+DockingView (dockingview.ts):
+
+- `#makeSizer`: a click on a sizer without a move still calls `#changed`: a `layoutChange`.
+- `#dropTool`: a band of the layout whose tools are all hidden has no box: the preview shows a band of the size of the tool, but `dockBand` ignores `size` (root not null): the band comes back at its old size, not the one previewed.
+- `#makeShareSizer`: when the two neighbours sum less than 2×MIN_SIZE, the second gets less than MIN_SIZE, even 0 or negative below MIN_SIZE.
+- `#mayDock` computes `#kinds( )` at each call, in the loops of `#dropTool` and `#edgeOf` at each pointer move (cost, not a bug).
+- docklayout `dockMove`: a cut across a band that makes a new split around a stack not as wide as the band sets `dest.size = band.size`: the band grows by `width` but the gain is shared among the children of its root by their shares; the tool does not get exactly `width`.
+- docklayout `dockMove`, parent already cut the same way with `wider`: `fresh.size = width` beside sizes that may be unknown shares (0): `sharesOf` gives the unknown ones the mean of the known ones (no effect when the view measured the sizes before).
+- docklayout `normalize`: a split merged into its parent of the same direction brings its children with sizes that are shares of the inner split: comparable with their siblings only when they are measured pixels.
+- docklayout `sanitize`: `sizeOf` also reads `x` and `y` of the floats and turns any value ≤ 0 into 0: a float saved at a negative position comes back at 0 (intended?).
+
+Calendar, PropertyGrid, Knob:
+
+- Calendar: the "today" button and `#goto` change the selected date without `change` (only a click on a day fires it): intended?
+- Calendar `#choose( 'year' )`: without minDate / maxDate, the years go from 1900 to 2037 only.
+- Calendar `#update`: `first` is set and never read; the import `Point` is no longer used.
+- Calendar: the css variables `--calendard-day-background-hover` and `--calendard-day-color-hover` are misspelt ("calendard"), in the scss and in `@cssvar` alike.
+- PropertyGrid `setPropValue`: `this.#groups` is undefined when `setItems` never got groups (`flatMap` throws); a null item in a group makes `x.name` throw (`setItems` skips null items); a property of type 'button' calls `setValue` on a Button, which has none.
+- PropertyGrid `makePropertyRow`: `item.value = value` replaces a function value by its result: a new `setItems` with the same groups no longer calls the function.
+- PropertyGrid `makeGroupHeader`: folding hides the "row" lines after the header: when the next group has no header (title null), its lines are folded too.
+- PropertyGrid: `PropertyGroup.title` is typed `string` while null means "no header line".
+- PropertyGrid: the import `./progrid.module.scss` is misspelt (it is the real name of the file).
+- Knob `#on_key`: Home calls `#set( this.#min( ) )` without `#fix` (End goes through `#fix`).
+
+Boxes, Input:
+
+- StackBox: its generics `P` and `E` are not used (it extends `Box<StackBoxProps,StackeBoxEvents>`).
+- StackBox constructor without `props.items`: `_items` is undefined, `_items.length` / `findIndex` throw.
+- StackBox `addItem` does not keep the `title`; `removeItem` does not adjust `_cur` (removing a page before the current one, or the current one, leaves it on the wrong page).
+- StackBox `getPage` returns the building function for a page never selected (aicontext says so: `Component | ContentBuilder`).
+- MasonryBox `resizeAllItems`: `queryAll( ".item" )` also takes the `.item` nested in the contents.
+- `InputEvents` extends `ComponentEvent` (an event) instead of `ComponentEvents` (the table of events).
+- Input `#on_focus` / `#on_change`: `ev.preventDefault( )` has no effect (focus, blur, input cannot be cancelled).
+- Input `setRawValue` (radio): a value that matches no radio leaves the old one checked.
+
+Translations, colours, JSX (core_i18n.ts, core_colors.ts, core_react.ts):
+
+- `_patch`: an object missing from the target is copied one level deep (`{ ...src }`): its sub-objects stay the caller's, a later addTranslation on the same key changes the object of the application. A value neither text nor array (number, boolean, null) becomes `{}`.
+- `_findBaseTrans`: a base language never created makes `languages[base]` undefined and the access throws a TypeError.
+- `createLanguage`: before any addTranslation, `translations` is a plain object, not a proxy: selected, `_tr.global` is undefined and `getCurrentLocale` throws on `_tr.global.locale`.
+- `browserColor`: a colour the canvas normalises to "#010203" (`rgb(1 2 3)` in the space syntax) is taken as refused: null, invalid red.
+- `Color.toHexString`: the alpha is truncated (`|0`), not rounded: 0.5 gives "7f" (the round trip of hex alphas is exact).
+- `x4_react.create_element`: its only visible overload types `tag` as `string`: `x4_react.create_element( VBox, {...} )` does not compile in TypeScript (JSX is not affected).
+
+Small components (monaco, tickline, progress, filedrop, timeline):
+
+- MonacoEditor `_start`: `#initCount` is incremented after the `await`: two editors made before the first load ends load monaco.js, set MonacoEnvironment and add monaco.css twice.
+- MonacoEditor constructor: `#initCbs` is never emptied: each new editor runs all the pending addTypelib again.
+- MonacoEditor `setTheme`, `getText`, `setText` throw when called before Monaco is loaded or the editor made.
+- TickLine `update`: the svg gets `attrs: { viewport: ... }`: not an svg attribute (viewBox is), and its values do not match the coordinates drawn: no effect.
+- TickLine `update`: the 0 axis is drawn whenever min != 0: with min > 0 it lands below the area.
+- TickLine `setValues` without options resets min and max to 0 and 100, whatever the props held.
+- Progress `setValue`: the width is not clamped to min..max; max == min divides by zero.
+- FileDrop (drop callback): a drop ignores `accept` and `multiple`: every dropped file is fired.
+- Timeline `relativeTime`: the dates are written once in setItems and do not follow the time (the `new Intl.RelativeTimeFormat` is block 6).
+- breadcrumb.ts imports parseRoute, Router, Component and Icon without using them; breadcrumb.ts and viewport.ts import from '../components' (the barrel).
+
+Icon, BtnGroup, Shortcuts, Form, Tooltips, Image:
+
+- Icon `setIcon`: a `var:` naming an undefined variable gives `""`: an `<img src="">` is added and the class `empty` removed (already noted in Icons above).
+- Icon `setIcon`: a `.svg` load in flight is not cancelled: when setIcon is called again before it ends, the late answer clears the new icon and puts the old svg.
+- Shortcuts `sequenceOf`: only non-latin keys go through the `Key[A-Z]` codes: Shift+digit gives `"!"`..., so "Shift+Mod+1" probably never matches (not tested).
+- Form `setValidator`: the focusout listener calls `validate( )` and drops its result: the intent of the old comment (disable OK while the values are invalid) is not done.
+- Tooltips `showTT`: its parameter `pt` is never read (the place comes from `mouse_pos`); `rc` is in window coordinates (getBoundingClientRect) and `mouse_pos` in page coordinates (pageX/Y): wrong when the document is scrolled (not tested).
+- Image: the drop takes any `image/*` and ignores `props.accept` (only the file dialog gets it); the context menu item is labelled `_tr.global.cut` but fires `clear`.
+
+Application, Router, Carousel:
+
+- Application `#setupKeyboard`: Enter calls `focusNext`, which moves the focus only with a tab handler or at the first / last element of the box: elsewhere Enter in a field does not go to the next one.
+- Application `setupSocketMessaging`: no reconnection; each call adds a `global` listener never removed; messages fired before the socket opens are dropped silently.
+- Router constructor: the `popstate` listener is never removed (no dispose): several routers all react.
+- Carousel `#on_key`: the keydown is on the whole carousel: arrows, Home, End typed in an input inside a slide also change slide (and are prevented: the caret does not move).
+- Carousel `#go` / `select`: they start the autoplay interval even before the carousel is in the page.
+
+Popup, Treeview, Gauge:
+
+- Popup `displayAt`: the clamp to the window compares `getBoundingRect( )` (viewport) with `innerWidth/innerHeight`, then writes `left` / `top` relative to the body: on a scrolled page the offset added by `displayNear` is lost.
+- Popup `CMover`: `delta` is `e.pageX - rc.left` with `rc` in viewport coordinates: on a scrolled page the dragged popup jumps by the scroll; the global zoom is not taken into account (unlike `displayAt`); `const rc` in `mouseMove` is unused.
+- Popup `displayCenter`: each call adds an Application "resize" listener while the popup stays (two `show( )`: two); it centres on `document.body.offsetWidth/Height`, not the window.
+- Popup: `popup_list` is filled and emptied but never read.
+- Treeview `navigate`: `if( newSel )` makes an item of id 0 (or "") unreachable from the keyboard; `clearSelection`: no `selectionChange` when the selected id is 0 or "".
+- Treeview `navigate`: a selected item inside a folder folded by the mouse is not in `#flattenOpenItems( )`: `cur` is -1, Up, Down and Left do nothing.
+- Treeview `selectItem` does not open the folders around the item: the selected line can stay hidden.
+- Treeview `#selectItem` fires `selectionChange` when the same item is selected again (each click on it).
+- Treeview `CTreeViewItem` writes `item.open = false` into the caller's data when `open` is undefined.
+- treeview.module.scss: `--treeitem-backgound-active` and `--treeitem-color-active` are declared but the rule reads `--accent-background-active` / `--accent-color-active` directly; "backgound" misspelt (block 7).
+- Gauge `#update`: max == min divides by zero (NaN / Infinity rotation); the clamp of `#pos` is written twice.
+
+State, Button, Tabs, Slider, drag and drop:
+
+- State `watch`: when an ancestor of the watched path is deleted or replaced by an object without the member, `getMemberValue` reads through the proxy and its get trap logs a spurious `console.error( "state error, unable to find ..." )`.
+- Button with `autorepeat` has no DOM `click` listener: `button.click( )` and the Enter key fire nothing; its `menu` prop is never opened.
+- Tabs constructor without `default`: the StackBox shows the first page but no tab is selected, `getCurTab( )` stays undefined.
+- Tabs `removeTab` of the selected tab selects no other tab; `#current` keeps the removed name.
+- Tabs / `CTabList.setItems`: `props.items?.map` suggests items may be missing, but `setItems( undefined )` throws; `TablistProps.vertical` is never read.
+- Slider `#on_mousemove`: `offsetX/Y` are measured on the whole box, padding included, while the thumb sits on the inner track: the value under the pointer is off near the ends.
+- Slider `#on_key`: no `preventDefault`: ArrowUp / ArrowDown also scroll the page. `#on_mousedown`: a click without a move does not set the value.
+- Slider `#update`, vertical: the bar height is the inverted percentage (no visible effect: `.bar` has no background).
+- DragManager `registerDropTarget` (dragover): no stopPropagation: with nested targets the parent's handler runs after the child's, the target swaps between them with repeated enter / leave.
+- DragManager `registerDraggableElement` (drag): Firefox gives clientX/Y = 0 on `drag` events: the ghost would jump to the top left (from memory, not checked).
+
+Events, Header, Sizer, Select, TextArea, Section:
+
+- EventSource `fire`: an event object fired twice keeps `propagationStopped` and `defaultPrevented` from the first time.
+- Header constructor writes `name` into the caller's item objects.
+- Sizer `#onMouseMove`: `let horz` is never read; `nr.top = pt.y,` ends with a comma operator; `left` / `top` are written in viewport coordinates (right only for an element fixed or at the origin).
+- Sizer: `pointerup` fires "stop" even without a pointerdown on it (`#ref` null); any mouse button starts a resize.
+- Select `#on_focus`: `preventDefault` on focus / blur has no effect.
+- TextArea constructor always makes a Label, empty without `props.label`; SimpleTextArea `if( props.value )` skips `""` (no effect).
+- Section constructor: `super( { ...props, content: undefined } )` changes the props given to super (aiguide §3: pass them whole); works.
+- select.ts header: a stray `|_|.2` in the drawing; textarea.ts and select.ts copyright 2025.
+
+ColorInput, Dialog, Stylesheet, canvas:
+
+- ColorInput `#show` with `alpha: false` calls `setAlpha( 1 )` on the instance it gets: `setColor( aColor )` passes the caller's `Color`, which is changed. `getColor` returns the internal instance (changing it does not update the display).
+- Dialog: `setAria( "aria-describedby", <title text> )`: aria-describedby takes element ids, not text (aria-label or aria-labelledby meant).
+- Dialog `DialogEvents.close` is declared but never fired (Popup fires "closed").
+- Stylesheet `setRule` (object form): rules named `name--1..N`; a later call with fewer selectors leaves the old `name--K` (K > N).
+- ComputedStyle `parse` uses `parseInt`: "12.5px" gives 12.
+- canvas_ex `smoothLine`: `move` honoured only with exactly 2 points; `smoothLineEx` with fewer than 2 points reads `points[-2]` (NaN points).
+- canvas_ex `setFontSize`: `/\d+px/` on "12.5px" gives "12.13px"; units other than px unchanged.
+- canvas_ex `line` calls `beginPath( )`: the path being built is lost (save / restore does not keep it).
+- canvas_ex `createPainter`: `cp.roundRect` hides the native `CanvasRenderingContext2D.roundRect` (other signature, does not close the path).
+
+Bargraph, Menu, Combobox:
+
+- Bargraph `#readColors`: `parseFloat( --bargraph-off-mix ) || 15` turns a value of `0%` into 15%.
+- Bargraph `#count`: when max < min nothing is ever lit (`at( )` returns 0), while `#step` uses `Math.abs( max - min )`.
+- Menu `CMenuItem`: `itm.click( new Event( "click" ) )` gives the handler a synthetic event (no target, coordinates nor modifier keys).
+- Menu constructor: a string title becomes a `CMenuItem` with click handlers: clicking a title closes all the menus, hovering it closes the sub-menus after the delay.
+- Menu constructor: only the separators at the ends are trimmed; consecutive separators in the middle stay.
+- Combobox: a click on the button calls `#on_click` twice (the button's handler, then the combobox's `click` by bubbling); `showDropDown` has no `isOpen` guard (AutoComplete has one): the list is placed twice.
+- Combobox `selectItem( index )`: the parameter is an id; `list.select( index )` notifies: the Listbox fires a `selectionChange` nobody listens to, and the combobox fires none (`#choose` calls `select( sel, false )`).
+- Combobox `#choose`: an unknown id with `notify` still fires `selectionChange` with `[sel]`, `empty: false` (no path does it today).
+
+Listbox (listbox.ts):
+
+- `#selectItem`, single mode: when the clicked item is part of a multiple selection, nothing changes: a click without Ctrl on an item of [1,2] leaves [1,2] instead of [1].
+- `navigate` on an empty list: Home or ArrowDown selects the Label of the empty message (id undefined): it gets `selected` and `selectionChange` goes with `[undefined]`.
+- `navigate`: any `kbNav` other than first, last, next (pgdn, pgup, left, right) acts as prev.
+- `getFirstSel`: `first ? ... : null` gives null for a selected item of id 0 or "" (`navigate` takes care of the id 0).
+- `updateItem`: the index is found with `id` (`==`), the line with `item.id` (`===`); `#multisel` is not updated: when `item.id` differs from `id`, the old line is not replaced and the selection keeps the old id.
+- `#findItemIndex` compares with `==` while `#itemWithID`, `getItem` and `select` use `===`.
+- `filter`: `RegExp.test` keeps a state with the g or y flags (`lastIndex`): the next items may be filtered wrong; on an empty list, a filter also hides the empty message.
+- `setItems` / `appendItem`: `#items` is the array given to `setItems`, not a copy: `appendItem` changes the caller's array.
+- `renderItem` calls `this.defaultRenderer` unbound: a subclass that overrides it and uses `this` would throw.
+- `select( [], false )` calls `#clearSelection`, which does not reset `#lastsel` (`clearSelection` does).
+
+Keyboard (keyboard.ts):
+
+- Constructor: the `focusin` / `focusout` listeners on `document` are never removed: a keyboard taken off the page stays alive and still takes the focus.
+- Constructor: the id `'v-keyboard'` is forced: two keyboards would have the same id.
+- `#scrollIntoView`: reads only the inline `overflow-y`, not the computed style (a container that scrolls by a css class is missed); an element not under `body` makes `parent` null and the loop throws.
+- `#getCaret`: its `else` reads `this.input.value` without testing `this.input` (the `if` tests it); `#fireKey` reads `this.input` without a test too.
+- `#updateVis`: `type=='check'` never matches (the type is `"checkbox"`); no effect, `#handleFocus` already leaves checkboxes and radios out.
+- The autorepeat of backspace: the first automatic click of `Button` (500 ms) has no `repeat` and the keyboard ignores it: the first repeat comes at about 700 ms.
+- A key `{1}` would type the character of code 1 (no layout uses it).
+
+SVG (core_svg.ts):
+
+- `SvgItem.addDOMEvent`: its `prepend` goes to `addEvent`, which never reads it (see Component).
+- `SvgGradient`: `#stops` is set and never read nor filled (dead).
+- `SvgGradient.addStop`: `color` and `offset` go into `insertAdjacentHTML` without escaping.
+- `SvgIcon` (constructor): a base64 data url (`data:image/svg+xml;base64,...`) is not recognised: it is parsed as raw svg, the parse error only logged.
+- `SvgGroup.rect`: a negative width is not corrected, unlike the height (only a `console.assert`).
+- `SvgItem` is not exported while it is in public signatures (`SvgGroup.append`, `appendItems`, `SvgComponent.addItems`).
+- `SvgItem` (constructor): the svg namespace is written out instead of the module constant `SVG_NS`.
+
+core_dom, CoreElement, messages:
+
+- core_dom `observeMutation`: a node added to the document and a child added to it in the same records are both in `added`: `notify( parent )` goes down to the child, then `notify( child )` runs too: the child gets `created` twice. The same for `removed` and `cleanUp` when a parent and its child are removed in the same records.
+- core_dom `observeSize`: `offsetParent` is null for an element in `position: fixed` too: such an element never gets `resized`.
+- core_dom `addEvent`: `sizeObserver.observe( node )` has no `unobserve`: the nodes removed stay observed.
+- CoreElement `#_startTimer`: the `WeakRef` probably does not keep the element collectable: the `tick` of a timeout captures `callback` (and, through the shared V8 context, the interval's probably too).
+- CoreElement `cleanUp` empties its list: a component removed then put back in the document has lost its timers and cleanup functions (a Popup opened again, for instance).
+- `MessageBoxProps` (`message`, `click`) is exported and never used (MessageBox takes DialogProps).
+- ProgressionBox constructor: two elements have the id `title` (the caption Label of the Dialog and the SimpleText of the body).
+- ProgressionBox `done`: the errors / warnings branch does not stop the `close` interval: when `done( )` already started the countdown, an error then a second `done( )` still close the box after 5 s.
+- ProgressionBox `setText` empties the lines and sections but keeps the error / warning counts and the class `error` (intended?).
+- MessageBox `#create`: without a title, a question gets the title `_tr.global.error`.
+
+core_tools.ts:
+
+- `parseIntlDate`: hours, minutes and seconds are not validated (10:75 gives 11:15, no error unless the day changes).
+- `formatIntlDate`: a `}` with no `{` before it sets `esc` to -1 (truthy): the rest of the format is written as it is.
+- `formatIntlDate`: with `utc = true`, `w` / `W` call `date_calc_weeknum( date )`, which reads the date in local time.
+- `date_diff`: its `options` parameter is never read; `Math.round( sec )` can show "60 seconds" between 59.5 and 60 s.
+- `date_sql_utc`: `new Date( "YYYY-MM-DD HH:MM:SS GMT" )` is not a standard format: works in V8, may give Invalid Date in Safari and old Firefox.
+- `Rect`: `new Rect( )` leaves left, top, width, height undefined (not 0): `right` and `bottom` are NaN.
+- `getFocusableElements`: `offsetParent == null` also leaves out the elements in `position: fixed`, which are visible.
+- `FOCUSABLE`: `[href]`, `input`, `select`, `textarea` do not exclude `tabindex="-1"` (only `button` and `[tabindex]` do).
+- `setMemberValue`: when the intermediate value is a primitive (`setMemberValue( { a: 5 }, "a.b", 1 )`), the assignment throws a TypeError (strict mode) instead of returning false.
+- `_parse_path`: a bracket that is not a number (`a[b]`) is dropped without a word: `[ "a" ]`.
+- `getGlobalZoom`, `getScrollbarSize`: read once and kept; a later change of the zoom is not seen.
+- `setWaitCursor( false )` sets `cursor: default` on the body instead of giving back the cursor before.
+- `pascalCase` gives kebab case (`the-thing`): its name is wrong; renaming it is an API change.
+
+cli/:
+
+- templates-source.mjs, `fetchTemplateFiles`: the `truncated` flag of the GitHub trees API is not checked: on a large repository, files would be missing without a word.
+- templates-source.mjs, `checkedFetch`: when the rate limit of the GitHub API without authentication is reached (60/h), only a generic "403 ..." is shown: the user does not know why.
+- diagnostic-plugin.mjs, `onEnd`: when there are errors, the warnings are not printed (`printBuildError` prints both): to decide.
+- rawfile-plugin.mjs, `onResolve`: a `require( "./x.svg" )` or a css `url( )` escapes the plugin and goes through the `".svg": "dataurl"` loader of build-options.mjs, without the base64 that keeps the "%23".
+- rawfile-plugin.mjs, `onResolve`: when `build.resolve` fails, only its `errors` are returned, its `warnings` are lost (minor).
+- build-options.mjs, `createBuildOptions`: the `esbuild` key of x4.config.json is merged shallowly: giving `plugins` drops the plugins of x4 (sass, less, copy, svg, diagnostics); giving `loader` or `define` drops the whole value of x4, DEBUG_MODE and VERSION_ID included.
+- create.mjs, `create` / `x4Minor`: when package.json cannot be read, the version is "unknown" and `x4Minor` throws in `patchPackage`, only after every template file was downloaded.
+- create.mjs, `create`: when the target folder existed and was empty, a failure leaves the files already written in it (only a folder made by the command is removed).
+- copy-plugin.mjs, `walk`: an ENOENT anywhere in the tree (a file deleted during the walk) stops the whole walk without an error: partial lists.
+- copy-plugin.mjs, `walk`: `fs.stat` follows symbolic links: a loop of links in a copy source recurses forever.
+- copy-plugin.mjs, `copyFiles`: `previousDestinations` starts empty in each process: copies left by an earlier dev run are not removed (dev does not empty outdir); folders left empty are never removed.
+- build.mjs, `build`: `expandEnv( values.config )` reads process.env only: a `$NAME` in `--config` cannot come from the `--env` file.
+- log.mjs, `paint`: `useColor( stream )` checks the stream given, but `styleText` also checks `process.stdout` by default: the red of stderr shows only when stdout is a terminal too; the yellow of `warning()` (stderr) is decided by stdout.
+- log.mjs, `info` / `success`: with colours, `left.trimEnd( )` cannot remove the padding (the spaces are inside the colour codes): trailing spaces when the value is empty (cosmetic).
+- dev.mjs, `dev`: the `--config` value is expanded by `expandEnv`, then again by `resolveConfigFile`, then by `loadConfig`: a value that holds `$NAME` is expanded twice, or throws.
+- dev.mjs, `reload`: the https test `values.https || ( !values.http && loaded.config.dev.https )` repeats what `protocolConfig` returns (its return is ignored the line above): duplication.
+- dev.mjs, `reload`: when the restart fails after the old server was disposed, no server runs until the config file changes again (a change of a source does not bring it back).
+- dev.mjs, `dev`: the `--env` file is not watched: a change is taken only at the next change of the config file (maybe intended).
+- dev-client.js, change listener: a stylesheet linked twice: only the first link is refreshed (its path leaves `pending` after the first).
+- config.mjs, `expandEnv`: no way to write a literal `$` followed by a letter: a define value `window.$foo` throws "Environment variable 'foo' is not defined".
 
 ## Icons
 

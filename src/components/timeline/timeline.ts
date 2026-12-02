@@ -42,14 +42,15 @@ export interface TimelineProps extends ComponentProps {
 }
 
 /**
- * "2 hours ago", "yesterday", "in 3 days": the largest unit that gives at least 1
+ * "2 hours ago", "yesterday", "in 3 days": the largest unit that gives at least 1; a month
+ * counts 30 days, a year 365.
  */
-
 function relativeTime( date: Date ): string {
 	const fmt = new Intl.RelativeTimeFormat( getCurrentLocale( ), { numeric: "auto" } );
 	const sec = ( date.getTime( ) - Date.now( ) ) / 1000;		// < 0: in the past
 	const abs = Math.abs( sec );
 
+	// each unit until the next one reaches 1
 	if( abs < 60 ) {
 		return fmt.format( Math.trunc( sec ), "second" );
 	}
@@ -89,27 +90,34 @@ function relativeTime( date: Date ): string {
  * --timeline-time-color
  * ```
  */
-
 export class Timeline extends Component<TimelineProps, TimelineEvents> {
 	static classPrefix = "x4";
 
+	/**
+	 * Builds the timeline, vertical unless props.vertical is false, with its first items.
+	 */
 	constructor( props: TimelineProps ) {
 		super( props );
 
 		this.setClass( "vertical", props.vertical ?? true );
 
+		// one click handler for all the events
 		this.mapPropEvents( props, "click" );
-		this.addDOMEvent( "click", ( ev ) => this._onClick( ev ) );
+		this.addDOMEvent( "click", ( ev ) => this.#onClick( ev ) );
 
 		if( props.items ) {
 			this.setItems( props.items );
 		}
 	}
 
+	/**
+	 * Replaces the events shown. The dates are written once, here: they do not follow the time.
+	 */
 	setItems( items: TimelineItem[] ) {
 		const renderer = this.props.renderer;
 
 		const content = items.map( ( item, i ) => {
+			// beside the mark: the renderer's, else the title, the text and the time
 			const body = renderer ? renderer( item ) : [
 				new Component( { cls: "title", content: item.title } ),
 				item.text ? new Component( { cls: "text", content: item.text } ) : null,
@@ -124,6 +132,7 @@ export class Timeline extends Component<TimelineProps, TimelineEvents> {
 				new Component( { cls: "content", content: body } ),
 			] } );
 
+			// the colours of the mark and of the line to the next one; the item for the click
 			el.setClass( "done", !!item.done );
 			el.setClass( "next-done", i + 1 < items.length && !!items[i + 1].done );
 			el.setInternalData( "item", item );
@@ -134,10 +143,9 @@ export class Timeline extends Component<TimelineProps, TimelineEvents> {
 	}
 
 	/**
-	 * a click anywhere in an event: its item
+	 * A click anywhere in an event fires `click` with its item.
 	 */
-
-	private _onClick( ev: MouseEvent ) {
+	#onClick( ev: MouseEvent ) {
 		const el = Component.closest( ev.target as Element, ".x4timeline > .item" );
 		if( el ) {
 			this.fire( "click", { context: el.getInternalData( "item" ) } );

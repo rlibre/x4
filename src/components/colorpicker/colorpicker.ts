@@ -23,6 +23,7 @@ import { Box, BoxProps, HBox, VBox } from '../boxes/boxes';
 import "./colorpicker.module.scss"
 
 export interface ColorPickerProps extends ComponentProps {
+	/** The color shown at start. A Color given is copied: the picker does not change it. */
 	color: string | Color;
 
 	/** Colors offered under the sliders, to be picked with a click. */
@@ -36,53 +37,61 @@ export interface ColorPickerProps extends ComponentProps {
 }
 
 interface HueChangeEvent extends ComponentEvent {
-	hue: number;
+	hue: number;		// 0 to 1 for a whole turn: 0 and 1 are red
 }
 
 interface AlphaChangeEvent extends ComponentEvent {
-	alpha: number;
+	alpha: number;		// 0 (transparent) to 1 (opaque)
 }
 
 interface SatChangeEvent extends ComponentEvent {
-	saturation: number;
-	value: number;
+	saturation: number;		// 0 (a grey) to 1 (the full color)
+	value: number;			// 0 (black) to 1 (the brightest)
 }
 
 interface CommonEvents extends ComponentEvents {
-	hue_change: HueChangeEvent;	
-	alpha_change: AlphaChangeEvent;
-	sat_change: SatChangeEvent;	
+	hue_change: HueChangeEvent;		// the hue slider moved
+	alpha_change: AlphaChangeEvent;	// the alpha slider moved
+	sat_change: SatChangeEvent;		// the thumb of the square moved
 }
 
 /**
- * 
+ * The square of the picker, over the pure color of a hue: the saturation from left to right,
+ * the value from bottom to top. Fires `sat_change` when its thumb moves.
  */
-
 export class Saturation extends Box<BoxProps,CommonEvents> {
 	static classPrefix = "x4";
 
-	private mdown = false;
-	private irect: Rect;
-	
-	private hsv: Hsv = { hue: 1, saturation: 1, value: 1, alpha: 1 };
+	#mdown = false;				// the pointer is down on it: its moves take the point
+	#irect: Rect;				// the square in the window, measured at the pointer down
 
-	private color: Component;
-	private thumb: Component;
-		
+	#saturation = 1;			// 0 (a grey) to 1 (the full color)
+	#value = 1;					// 0 (black) to 1 (the brightest)
+
+	#color: Component;			// the pure color of the hue, under the white and black gradients
+	#thumb: Component;			// the mark of the saturation and the value
+
+	/**
+	 * Builds the square, its thumb on the saturation and the value of init.
+	 */
 	constructor( props: BoxProps, init: Hsv ) {
 		super( props );
 
+		// the pure color, paler to the left, darker to the bottom; the thumb over them
 		this.setContent( [
-			this.color = new Component( { cls: "overlay" } ),
+			this.#color = new Component( { cls: "overlay" } ),
 			new Component( { cls: "overlay", style: { backgroundImage: "linear-gradient(90deg, rgb(255, 255, 255), transparent)" } } ),
 			new Component( { cls: "overlay", style: { backgroundImage: "linear-gradient(0deg, rgb(0, 0, 0), transparent)" } } ),
-			this.thumb = new Component( { cls: "thumb" } ),
+			this.#thumb = new Component( { cls: "thumb" } ),
 		]);
 
+		// the pointer moves the thumb; once in the document, the thumb is placed by the real size
 		this.setDOMEvents( {
 			pointerdown: ( e ) => this.mousedown( e ),
 			pointermove: ( e ) => this.mousemove( e ),
 			pointerup: ( e ) => this.mouseup( e ),
+			// cancelled by the browser (a touch taken by a gesture): no pointerup will come
+			pointercancel: ( e ) => this.mouseup( e ),
 			created: () => this.updateThumbMarker( ),
 		} );
 
@@ -90,19 +99,28 @@ export class Saturation extends Box<BoxProps,CommonEvents> {
 		this.setColor( init );
 	}
 
+	/**
+	 * Starts a drag of the thumb, and takes the point under the pointer.
+	 */
 	mousedown( ev: PointerEvent ) {
-		this.mdown = true;
-		this.irect = this.getBoundingRect( );
+		// the square is measured once for the drag; the pointer is captured until it is released
+		this.#mdown = true;
+		this.#irect = this.getBoundingRect( );
 		this.setCapture( ev.pointerId );
 
 		// a click takes the point too, without a move
 		this.mousemove( ev );
 	}
 
+	/**
+	 * While the pointer is down: the point under it gives the saturation and the value; fires
+	 * `sat_change`.
+	 */
 	mousemove( ev: PointerEvent ) {
 
-		if( this.mdown ) {
-			const ir = this.irect;
+		if( this.#mdown ) {
+			// the point, kept in the square: the saturation from the left, the value from the bottom
+			const ir = this.#irect;
 
 			let hpos = clamp(ev.clientX - ir.left, 0, ir.width );
 			let hperc = hpos / ir.width;
@@ -110,74 +128,76 @@ export class Saturation extends Box<BoxProps,CommonEvents> {
 			let vpos = clamp(ev.clientY - ir.top, 0, ir.height );
 			let vperc = vpos / ir.height;
 
-			this.hsv.saturation = hperc;
-			this.hsv.value = 1-vperc;
-			
+			this.#saturation = hperc;
+			this.#value = 1-vperc;
+
+			// the thumb follows, then the change is told
 			this.updateThumbMarker( );
-			this.fire( "sat_change", { saturation: this.hsv.saturation, value: this.hsv.value } );
+			this.fire( "sat_change", { saturation: this.#saturation, value: this.#value } );
 		}
 	}
 
+	/**
+	 * Ends the drag: the pointer is released.
+	 */
 	mouseup( ev: PointerEvent ) {
-		if( this.mdown ) {
+		if( this.#mdown ) {
 			this.releaseCapture( ev.pointerId );
-			this.mdown = false;
+			this.#mdown = false;
 		}
 	}
 
+	/**
+	 * Places the thumb on the saturation and the value, by the size of the square shown.
+	 */
 	updateThumbMarker( ) {
-		const rc = this.color.getBoundingRect( );
-		
-		this.thumb.setStyle( { 
-			left: (this.hsv.saturation * rc.width ) + 'px',
-			bottom: ( this.hsv.value * rc.height ) + 'px'
+		const rc = this.#color.getBoundingRect( );
+
+		this.#thumb.setStyle( {
+			left: (this.#saturation * rc.width ) + 'px',
+			bottom: ( this.#value * rc.height ) + 'px'
 		} );
 	}
 
+	/**
+	 * Shows the pure color of the hue of hsv (full saturation and value) under the gradients;
+	 * the thumb does not move.
+	 */
 	updateBaseColor( hsv: Hsv ) {
 		const base = new Color(0,0,0)
 		base.setHsv( hsv.hue, 1, 1, 1 );
-		this.color.setStyleValue( "backgroundColor", base.toRgbString(false) );
+		this.#color.setStyleValue( "backgroundColor", base.toRgbString(false) );
 	}
 
 	/**
 	 * Shows another color: base color and thumb. Does not fire `sat_change`.
 	 */
-
 	setColor( hsv: Hsv ) {
-		this.hsv.saturation = hsv.saturation;
-		this.hsv.value = hsv.value;
+		this.#saturation = hsv.saturation;
+		this.#value = hsv.value;
 
 		this.updateBaseColor( hsv );
 		this.updateThumbMarker( );
 	}
 
+	/**
+	 * Moves the saturation or the value (sens: "saturation" or "value") by delta, kept in 0 to 1;
+	 * fires `sat_change`.
+	 */
 	move( sens: string, delta: number ) {
 		switch( sens ) {
 			case 'saturation': {
-				this.hsv.saturation += delta;
-				if( this.hsv.saturation<0 ) {
-					this.hsv.saturation = 0;
-				}
-				else if( this.hsv.saturation>1 ) {
-					this.hsv.saturation = 1;
-				}
-				
-				this.fire( "sat_change", { saturation: this.hsv.saturation, value: this.hsv.value } );
+				this.#saturation = clamp( this.#saturation + delta, 0, 1 );
+
+				this.fire( "sat_change", { saturation: this.#saturation, value: this.#value } );
 				this.updateThumbMarker( );
 				break;
 			}
 
 			case 'value': {
-				this.hsv.value += delta;
-				if( this.hsv.value<0 ) {
-					this.hsv.value = 0;
-				}
-				else if( this.hsv.value>1 ) {
-					this.hsv.value = 1;
-				}
+				this.#value = clamp( this.#value + delta, 0, 1 );
 
-				this.fire( "sat_change", { saturation: this.hsv.saturation, value: this.hsv.value } );
+				this.fire( "sat_change", { saturation: this.#saturation, value: this.#value } );
 				this.updateThumbMarker( );
 				break;
 			}
@@ -185,186 +205,233 @@ export class Saturation extends Box<BoxProps,CommonEvents> {
 	}
 }
 
-
-
 /**
+ * The hue slider: the hues from left (0) to right (1); fires `hue_change` when its thumb moves.
  * @internal
  */
-
 class HueSlider extends Box<BoxProps,CommonEvents> {
 	static classPrefix = "x4";
 
-	private thumb: Component;
-	private hsv: Hsv = { hue: 1, saturation: 1, value: 1, alpha: 1 };
+	#thumb: Component;			// the mark of the hue
+	#hue = 1;					// 0 to 1 for a whole turn: 0 and 1 are red
 
-	private mdown = false;
-	private irect: Rect;
+	#mdown = false;				// the pointer is down on it: its moves take the point
+	#irect: Rect;				// the slider in the window, measured at the pointer down
 
+	/**
+	 * Builds the slider, its thumb on the hue of init.
+	 */
 	constructor( props: BoxProps, init: Hsv ) {
 		super( props );
 
+		// the thumb alone: the stylesheet draws the hues
 		this.setContent( [
-			this.thumb = new Component( { cls: "thumb", left: "50%" } ),
+			this.#thumb = new Component( { cls: "thumb", left: "50%" } ),
 		]);
 
+		// the pointer moves the thumb
 		this.setDOMEvents( {
 			pointerdown: ( e ) => this.mousedown( e ),
 			pointermove: ( e ) => this.mousemove( e ),
 			pointerup: ( e ) => this.mouseup( e ),
+			// cancelled by the browser (a touch taken by a gesture): no pointerup will come
+			pointercancel: ( e ) => this.mouseup( e ),
 		} );
 
 		this.updateHue( init );
 	}
 
+	/**
+	 * Starts a drag of the thumb, and takes the point under the pointer.
+	 */
 	mousedown( ev: PointerEvent ) {
-		this.mdown = true;
-		this.irect = this.getBoundingRect( );
+		// the slider is measured once for the drag; the pointer is captured until it is released
+		this.#mdown = true;
+		this.#irect = this.getBoundingRect( );
 		this.setCapture( ev.pointerId );
 
 		// a click takes the point too, without a move
 		this.mousemove( ev );
 	}
 
+	/**
+	 * While the pointer is down: the point under it gives the hue; fires `hue_change`.
+	 */
 	mousemove( ev: PointerEvent ) {
 
-		if( this.mdown ) {
-			const ir = this.irect;
+		if( this.#mdown ) {
+			// the point, kept on the slider
+			const ir = this.#irect;
 
 			let hpos = clamp(ev.clientX - ir.left, 0, ir.width );
 			let hperc = hpos / ir.width;
 
-			this.hsv.hue = hperc;
+			this.#hue = hperc;
 
-			this.updateHue( this.hsv );
-			this.fire( "hue_change", { hue: this.hsv.hue } );
+			// the thumb follows, then the change is told
+			this.#placeThumb( );
+			this.fire( "hue_change", { hue: this.#hue } );
 		}
 	}
 
+	/**
+	 * Ends the drag: the pointer is released.
+	 */
 	mouseup( ev: PointerEvent ) {
-		if( this.mdown ) {
+		if( this.#mdown ) {
 			this.releaseCapture( ev.pointerId );
-			this.mdown = false;
+			this.#mdown = false;
 		}
 	}
 
+	/**
+	 * Takes the hue of hsv and puts the thumb on it; no event.
+	 */
 	updateHue( hsv: Hsv ) {
-		this.hsv.hue = hsv.hue;
-		this.thumb.setStyleValue( "left", (hsv.hue*100)+'%' );
+		this.#hue = hsv.hue;
+		this.#placeThumb( );
 	}
 
-	move( delta: number ) {
-		this.hsv.hue += delta;
-		if( this.hsv.hue<0 ) {
-			this.hsv.hue = 0;
-		}
-		else if( this.hsv.hue>1 ) {
-			this.hsv.hue = 1;
-		}
+	/**
+	 * Puts the thumb on the hue.
+	 */
+	#placeThumb( ) {
+		this.#thumb.setStyleValue( "left", (this.#hue*100)+'%' );
+	}
 
-		this.fire( "hue_change", { hue: this.hsv.hue } );
-		this.updateHue( this.hsv );
+	/**
+	 * Moves the hue by delta, kept in 0 to 1; fires `hue_change`.
+	 */
+	move( delta: number ) {
+		this.#hue = clamp( this.#hue + delta, 0, 1 );
+
+		this.fire( "hue_change", { hue: this.#hue } );
+		this.#placeThumb( );
 	}
 }
 
-
 /**
+ * The alpha slider, over checkers: transparent at left (0), opaque at right (1); fires
+ * `alpha_change` when its thumb moves.
  * @internal
  */
-
 class AlphaSlider extends Box<BoxProps,CommonEvents> {
 	static classPrefix = "x4";
-	
-	private thumb: Component;
-	private color: Component;
-	private hsv: Hsv = { hue: 1, saturation: 1, value: 1, alpha: 1 };
 
-	private mdown = false;
-	private irect: Rect;
-	
+	#thumb: Component;			// the mark of the alpha
+	#color: Component;			// the gradient from transparent to the opaque color
+	#hsv: Hsv = { hue: 1, saturation: 1, value: 1, alpha: 1 };	// the hsv given to setColor, not a copy: its alpha is written in it
+
+	#mdown = false;				// the pointer is down on it: its moves take the point
+	#irect: Rect;				// the slider in the window, measured at the pointer down
+
+	/**
+	 * Builds the slider: the checkers, the gradient of init, the thumb on its alpha.
+	 */
 	constructor( props: BoxProps, init: Hsv ) {
 		super( props );
 
+		// the gradient over checkers, for the transparency to be seen
 		this.setContent( [
 			new Component( { cls: "overlay checkers"} ),
-			this.color = new Component( { cls: "overlay color"} ),
-			this.thumb = new Component( { cls: "thumb", left: "50%" } ),
+			this.#color = new Component( { cls: "overlay color"} ),
+			this.#thumb = new Component( { cls: "thumb", left: "50%" } ),
 		]);
 
+		// the pointer moves the thumb
 		this.setDOMEvents( {
 			pointerdown: ( e ) => this._on_mousedown( e ),
 			pointermove: ( e ) => this._on_mousemove( e ),
 			pointerup: ( e ) => this._on_mouseup( e ),
+			// cancelled by the browser (a touch taken by a gesture): no pointerup will come
+			pointercancel: ( e ) => this._on_mouseup( e ),
 		} );
 
 		// the color at start: its gradient, and the thumb on its alpha
 		this.setColor( init );
 	}
 
+	/**
+	 * Starts a drag of the thumb, and takes the point under the pointer.
+	 */
 	_on_mousedown( ev: PointerEvent ) {
-		this.mdown = true;
-		this.irect = this.getBoundingRect( );
+		// the slider is measured once for the drag; the pointer is captured until it is released
+		this.#mdown = true;
+		this.#irect = this.getBoundingRect( );
 		this.setCapture( ev.pointerId );
 
 		// a click takes the point too, without a move
 		this._on_mousemove( ev );
 	}
 
+	/**
+	 * While the pointer is down: the point under it gives the alpha; fires `alpha_change`.
+	 */
 	_on_mousemove( ev: PointerEvent ) {
 
-		if( this.mdown ) {
-			const ir = this.irect;
+		if( this.#mdown ) {
+			// the point, kept on the slider
+			const ir = this.#irect;
 
 			let hpos = clamp(ev.clientX - ir.left, 0, ir.width );
 			let hperc = hpos / ir.width;
 
-			this.hsv.alpha = hperc;
+			// #hsv is the picker's own (see setColor): its alpha changes before alpha_change
+			this.#hsv.alpha = hperc;
 
+			// the thumb follows, then the change is told
 			this.updateAlpha( );
-			this.fire( "alpha_change", { alpha: this.hsv.alpha } );
+			this.fire( "alpha_change", { alpha: this.#hsv.alpha } );
 		}
 	}
 
+	/**
+	 * Ends the drag: the pointer is released.
+	 */
 	_on_mouseup( ev: PointerEvent ) {
-		if( this.mdown ) {
+		if( this.#mdown ) {
 			this.releaseCapture( ev.pointerId );
-			this.mdown = false;
+			this.#mdown = false;
 		}
 	}
 
+	/**
+	 * Puts the thumb on the alpha; no event.
+	 */
 	updateAlpha( ) {
-		this.thumb.setStyleValue( "left", (this.hsv.alpha*100)+'%' );
+		this.#thumb.setStyleValue( "left", (this.#hsv.alpha*100)+'%' );
 	}
 
+	/**
+	 * Draws the gradient from transparent to the color of hsv, opaque; the thumb does not move.
+	 */
 	updateBaseColor( hsv: Hsv ) {
 		const base = new Color(0,0,0)
 		base.setHsv( hsv.hue, hsv.saturation, hsv.value, 1 );
-		this.color.setStyleValue( "backgroundImage", `linear-gradient(90deg, transparent, ${base.toRgbString(false)})` );		
+		this.#color.setStyleValue( "backgroundImage", `linear-gradient(90deg, transparent, ${base.toRgbString(false)})` );
 	}
 
+	/**
+	 * Shows the color of hsv: its gradient, the thumb on its alpha; no event. hsv is kept, not
+	 * copied: the slider writes its alpha in it.
+	 */
 	setColor( hsv: Hsv ) {
-		this.hsv = hsv;
+		this.#hsv = hsv;
 		this.updateBaseColor( hsv );
 		this.updateAlpha( );
 	}
 
+	/**
+	 * Moves the alpha by delta, kept in 0 to 1; fires `alpha_change`.
+	 */
 	move( delta: number ) {
-		this.hsv.alpha += delta;
-		if( this.hsv.alpha<0 ) {
-			this.hsv.alpha = 0;
-		}
-		else if( this.hsv.alpha>1 ) {
-			this.hsv.alpha = 1;
-		}
+		// #hsv is the picker's own (see setColor): its alpha changes before alpha_change
+		this.#hsv.alpha = clamp( this.#hsv.alpha + delta, 0, 1 );
 
-		this.fire( "alpha_change", { alpha: this.hsv.alpha } );
+		this.fire( "alpha_change", { alpha: this.#hsv.alpha } );
 		this.updateAlpha( );
 	}
 }
-
-
-/**
- * 
- */
 
 /**
  * Fired by ColorPicker and ColorInput when the user changes the color.
@@ -372,7 +439,6 @@ class AlphaSlider extends Box<BoxProps,CommonEvents> {
  * `value` is the color as text: "#rrggbb", or "#rrggbbaa" when it is not
  * opaque. Both are null when the user picked "no color" (`nullable`).
  */
-
 export interface EvColorChange extends EvChange {
 	color: Color;
 	readonly value: string;
@@ -383,150 +449,165 @@ interface ColorPickerChangeEvents extends ComponentEvents {
 }
 
 /**
+ * Picks a color: a square of saturation and value, the hue and alpha sliders beside the color
+ * taken, and swatches under them. The arrows move the saturation and the value; with ctrl, the
+ * hue and the alpha (when there is one). Fires `change`.
+ *
  * @cssvar
  * ```
  * --colorpicker-none
  * ```
  */
-
 export class ColorPicker extends VBox<ColorPickerProps,ColorPickerChangeEvents> {
 	static classPrefix = "x4";
 
-	private _base: Color;
-	private _hsv: Hsv;
-	private _sat: Saturation;
-	private _swatch: Component;
-	private _hue: HueSlider;
-	private _alpha: AlphaSlider;
-	private _swatches: HBox;
+	#base: Color;			// the color taken: the object getColor and `change` give
+	#hsv: Hsv;				// the color of the sliders, 0 to 1 each; the alpha slider writes in it too
+	#sat: Saturation;		// the square of saturation and value
+	#swatch: Component;		// the color taken, over checkers; a click: the eye dropper, when there is one
+	#hue: HueSlider;		// the hue slider
+	#alpha: AlphaSlider;	// the alpha slider, hidden when props.alpha is false
+	#swatches: HBox;		// the colors offered, hidden when there is none
 
-
+	/**
+	 * Builds the picker on props.color, with its swatches; then takes the color from the
+	 * sliders, as after a move, and fires `change`.
+	 */
 	constructor( props: ColorPickerProps ) {
 		super( props );
 
+		// the color given, copied: the caller's Color stays as it is
 		if( props.color instanceof Color ) {
-			this._base = props.color;
+			this.#base = props.color.clone( );
 		}
 		else {
-			this._base = new Color( props.color );
+			this.#base = new Color( props.color );
 		}
 
 		// no alpha: the color is opaque
 		if( props.alpha===false ) {
-			this._base.setAlpha( 1 );
+			this.#base.setAlpha( 1 );
 		}
 
-		const hsv = this._hsv = this._base.toHsv( );
+		// the sliders all start on the same hsv
+		const hsv = this.#hsv = this.#base.toHsv( );
 
+		// focusable, for the arrows
 		this.setAttribute( "tabindex", 0 );
 
+		// the square; the sliders beside the color taken; the swatches
 		this.setContent( [
-			this._sat = new Saturation( { }, hsv ),
+			this.#sat = new Saturation( { }, hsv ),
 			new HBox( {
 				cls: "body",
 				content: [
 					new VBox( {cls: "x4flex", content: [
-						this._hue = new HueSlider( { }, hsv ),
-						this._alpha = new AlphaSlider( { }, hsv ),
+						this.#hue = new HueSlider( { }, hsv ),
+						this.#alpha = new AlphaSlider( { }, hsv ),
 					] } ),
 					new Box( { cls: "swatch", content: [
 						new Component( { cls: "overlay checkers" } ),
-						this._swatch = new Component( { cls: "overlay" } ),
+						this.#swatch = new Component( { cls: "overlay" } ),
 					] } )
 				]
 			}),
-			this._swatches = new HBox( { cls: "swatches" } ),
+			this.#swatches = new HBox( { cls: "swatches" } ),
 		]);
 
-		this._alpha.show( props.alpha!==false );
+		// no alpha: no alpha slider
+		this.#alpha.show( props.alpha!==false );
 
-		this._sat.on( "sat_change", ( ev ) => {
-			this._hsv.saturation = ev.saturation;
-			this._hsv.value = ev.value;
-			this._changed( );
-			this._alpha.updateBaseColor( this._hsv );
+		// the square moved: the color, and the gradient of the alpha slider
+		this.#sat.on( "sat_change", ( ev ) => {
+			this.#hsv.saturation = ev.saturation;
+			this.#hsv.value = ev.value;
+			this.#changed( );
+			this.#alpha.updateBaseColor( this.#hsv );
 		} );
 
-		this._hue.on( 'hue_change', ( ev ) => {
-			this._hsv.hue = ev.hue;
-			this._sat.updateBaseColor( this._hsv );
-			this._alpha.updateBaseColor( this._hsv );
-			this._changed( );
+		// the hue moved: the pure color of the square, the gradient of the alpha slider, the color
+		this.#hue.on( 'hue_change', ( ev ) => {
+			this.#hsv.hue = ev.hue;
+			this.#sat.updateBaseColor( this.#hsv );
+			this.#alpha.updateBaseColor( this.#hsv );
+			this.#changed( );
 		} );
 
-		this._alpha.on( 'alpha_change', ( ev ) => {
-			this._hsv.alpha = ev.alpha;
-			this._changed( );
+		// the alpha moved: the color
+		this.#alpha.on( 'alpha_change', ( ev ) => {
+			this.#hsv.alpha = ev.alpha;
+			this.#changed( );
 		} );
 
+		// a click on the color taken opens the eye dropper of the browser, when it has one
 		if( isFeatureAvailable("eyedropper") ) {
-			this._swatch.addDOMEvent( "click", ( e ) => {
+			this.#swatch.addDOMEvent( "click", ( ) => {
 				const eyeDropper = new (window as any).EyeDropper();
 				eyeDropper.open( ).then( ( result: any ) => {
-					this._pick( new Color( result.sRGBHex ) );
+					this.#pick( new Color( result.sRGBHex ) );
 				}).catch( (_: any )=> {
-					/* silence */
+					// no color taken: the color stays
 				} );
 			})
 		}
 
-		this.addDOMEvent( "keydown", ( ev ) => this._onkey( ev ) );
+		// the arrows move the square and the sliders
+		this.addDOMEvent( "keydown", ( ev ) => this.#onkey( ev ) );
 
+		// the swatches; then the color from the sliders, shown and told
 		this.setSwatches( props.swatches );
-		this._changed( );
+		this.#changed( );
 	}
 
 	/**
-	 * the sliders moved: compute the color, show it, tell it
+	 * The sliders moved: computes the color from them, shows it and fires `change`.
 	 */
+	#changed( ) {
+		const hsv = this.#hsv;
 
-	private _changed( ) {
-		const hsv = this._hsv;
-
-		// no alpha: the hidden slider can still be moved by the keys, the color stays opaque
-		let alpha = hsv.alpha;
-		if( this.props.alpha===false ) {
-			alpha = 1;
-		}
-
-		this._base.setHsv( hsv.hue, hsv.saturation, hsv.value, alpha );
-		this._refresh( );
-		this._notify( );
+		// the color taken, shown and told; without alpha hsv.alpha stays 1
+		this.#base.setHsv( hsv.hue, hsv.saturation, hsv.value, hsv.alpha );
+		this.#refresh( );
+		this.#notify( );
 	}
 
-	private _refresh( ) {
+	/**
+	 * Shows the color taken on its swatch, and as text in its tooltip.
+	 */
+	#refresh( ) {
 		// with its alpha: the swatch is drawn over checkers
-		this._swatch.setStyleValue( "backgroundColor", this._base.toRgbString( true ) );
-		this._swatch.setAttribute( "tooltip", this._base.toRgbString( true ) );
-	}
-
-	private _notify( ) {
-		this.fire( "change", { color: this._base, value: this._base.toHexString() } );
+		this.#swatch.setStyleValue( "backgroundColor", this.#base.toRgbString( true ) );
+		this.#swatch.setAttribute( "tooltip", this.#base.toRgbString( true ) );
 	}
 
 	/**
-	 * the user took a color as a whole (eye dropper, swatch)
+	 * Fires `change` with the color taken.
 	 */
+	#notify( ) {
+		this.fire( "change", { color: this.#base, value: this.#base.toHexString() } );
+	}
 
-	private _pick( color: Color ) {
+	/**
+	 * Takes a color as a whole, chosen by the user: shows it and fires `change`.
+	 */
+	#pick( color: Color ) {
 		this.setColor( color );
-		this._notify( );
+		this.#notify( );
 	}
 
 	/**
 	 * The current color. It is the object the `change` event gives, and it
 	 * changes with the picker: copy it to keep a value.
 	 */
-
 	getColor( ): Color {
-		return this._base;
+		return this.#base;
 	}
 
 	/**
 	 * Shows another color. Does not fire `change`.
 	 */
-
 	setColor( color: Color | string ) {
+		// its red, green, blue and alpha; opaque without alpha
 		const rgb = ( color instanceof Color ? color : new Color( color ) ).toRgb( );
 
 		let alpha = rgb.alpha;
@@ -534,30 +615,33 @@ export class ColorPicker extends VBox<ColorPickerProps,ColorPickerChangeEvents> 
 			alpha = 1;
 		}
 
-		// the color itself is kept as given: going through hsv could shift it
-		this._base.setRgb( rgb.red, rgb.green, rgb.blue, alpha );
+		// the color itself, as given
+		this.#base.setRgb( rgb.red, rgb.green, rgb.blue, alpha );
 
-		const hsv = this._base.toHsv( );
-		this._hsv.hue = hsv.hue;
-		this._hsv.saturation = hsv.saturation;
-		this._hsv.value = hsv.value;
-		this._hsv.alpha = hsv.alpha;
+		// the square and the sliders on it, without events
+		const hsv = this.#base.toHsv( );
+		this.#hsv.hue = hsv.hue;
+		this.#hsv.saturation = hsv.saturation;
+		this.#hsv.value = hsv.value;
+		this.#hsv.alpha = hsv.alpha;
 
-		this._sat.setColor( this._hsv );
-		this._hue.updateHue( this._hsv );
-		this._alpha.setColor( this._hsv );
+		this.#sat.setColor( this.#hsv );
+		this.#hue.updateHue( this.#hsv );
+		this.#alpha.setColor( this.#hsv );
 
-		this._refresh( );
+		// and the color taken
+		this.#refresh( );
 	}
 
 	/**
 	 * Colors offered under the sliders. A click on one of them takes it
-	 * and fires `change`. Nothing is shown without swatches.
+	 * and fires `change`. Invalid colors are left out. Nothing is shown
+	 * without swatches, unless `nullable` adds its "no color" item.
 	 */
-
 	setSwatches( swatches: ( string | Color )[] ) {
 		const items: Component[] = [];
 
+		// "no color" first: `change` with nulls, the picker stays as it is
 		if( this.props.nullable ) {
 			items.push( new Component( {
 				cls: "item none",
@@ -567,6 +651,7 @@ export class ColorPicker extends VBox<ColorPickerProps,ColorPickerChangeEvents> 
 			} ) );
 		}
 
+		// then a click takes each valid color
 		for( const swatch of swatches ?? [] ) {
 			const color = swatch instanceof Color ? swatch : new Color( swatch );
 			if( color.isInvalid( ) ) {
@@ -577,7 +662,7 @@ export class ColorPicker extends VBox<ColorPickerProps,ColorPickerChangeEvents> 
 				cls: "item",
 				tooltip: color.toHexString( ),
 				dom_events: {
-					click: ( ) => this._pick( color ),
+					click: ( ) => this.#pick( color ),
 				},
 			} );
 
@@ -586,49 +671,64 @@ export class ColorPicker extends VBox<ColorPickerProps,ColorPickerChangeEvents> 
 			items.push( item );
 		}
 
-		this._swatches.setContent( items );
-		this._swatches.show( items.length>0 );
+		// hidden when there is nothing to offer
+		this.#swatches.setContent( items );
+		this.#swatches.show( items.length>0 );
 	}
 
-	private _onkey( ev: KeyboardEvent ) {
+	/**
+	 * The arrows: left and right move the saturation, up and down the value; with ctrl, the hue
+	 * and the alpha (when there is one). A step of 0.01 a press.
+	 */
+	#onkey( ev: KeyboardEvent ) {
+		// no alpha: ctrl+up and ctrl+down are not for the picker, they go on
+		const alphaKey = ev.ctrlKey && ( ev.key=="ArrowUp" || ev.key=="ArrowDown" );
+		if( alphaKey && this.props.alpha===false ) {
+			return;
+		}
+
 		switch( ev.key ) {
 			case "ArrowLeft": {
 				if( ev.ctrlKey ) {
-					this._hue.move( -0.01 );
+					this.#hue.move( -0.01 );
 				}
 				else {
-					this._sat.move( "saturation", -0.01 );
+					this.#sat.move( "saturation", -0.01 );
 				}
+
 				break;
 			}
 
 			case "ArrowRight": {
 				if( ev.ctrlKey ) {
-					this._hue.move( 0.01 );
+					this.#hue.move( 0.01 );
 				}
 				else {
-					this._sat.move( "saturation", 0.01 );
+					this.#sat.move( "saturation", 0.01 );
 				}
+
 				break;
 			}
 
 			case "ArrowUp": {
 				if( ev.ctrlKey ) {
-					this._alpha.move( 0.01 );
+					this.#alpha.move( 0.01 );
 				}
 				else {
-					this._sat.move( "value", 0.01 );
+					this.#sat.move( "value", 0.01 );
 				}
+
 				break;
 			}
 
 			case "ArrowDown": {
 				if( ev.ctrlKey ) {
-					this._alpha.move( -0.01 );
+					this.#alpha.move( -0.01 );
 				}
 				else {
-					this._sat.move( "value", -0.01 );
+					this.#sat.move( "value", -0.01 );
 				}
+
 				break;
 			}
 

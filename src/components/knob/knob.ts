@@ -31,6 +31,7 @@ export interface KnobProps extends ComponentProps {
 	/** range: the value between min and max (0 to 100 by default), on an arc of 270° */
 	min?: number;
 	max?: number;
+	/** the value is rounded to it (1 by default; 0: not rounded); the arrows move by it */
 	step?: number;
 	/** the knob turns without end: the value has no min nor max */
 	infinite?: boolean;
@@ -71,21 +72,24 @@ const SWEEP = 270;
  * --knob-cap-background-disabled
  * ```
  */
-
 export class Knob extends Component<KnobProps,KnobEvents> {
 	static classPrefix = "x4";
 
-	private _value = 0;
-	private _raw = 0;			// while dragged: the value not yet on the step
-	private _angle = 0;			// while dragged: the angle of the pointer at the last move
-	private _center: { x: number, y: number } = null;
+	#value = 0;			// the value shown, on the step
+	#raw = 0;			// while dragged: the value not yet on the step
+	#angle = 0;			// while dragged: the angle of the pointer at the last move, in degrees
+	#center: { x: number, y: number } = null;	// while dragged: the center of the dial in the window; null otherwise
 
-	private _dial: Component = null;
-	private _label: Label = null;
+	#dial: Component = null;	// the ring and the turning cap
+	#label: Label = null;		// the label and icon under the dial
 
+	/**
+	 * Builds the dial and its label, on props.value (min by default).
+	 */
 	constructor( props: KnobProps ) {
 		super( props );
 
+		// the change handler of the props, the infinite look and the size of the dial
 		this.mapPropEvents( props, "change" );
 
 		if( props.infinite ) {
@@ -96,16 +100,18 @@ export class Knob extends Component<KnobProps,KnobEvents> {
 			this.setStyleVariable( "--knob-size", props.size+"px" );
 		}
 
+		// the dial (ring, cap and pointer), then the label under it
 		this.setContent( [
-			this._dial = new Component( { cls: "dial", content: [
+			this.#dial = new Component( { cls: "dial", content: [
 				new Component( { cls: "ring" } ),
 				new Component( { cls: "cap", content: new Component( { cls: "pointer" } ) } ),
 			] } ),
-			this._label = new Label( { text: props.label, icon: props.icon, align: "center" } ),
+			this.#label = new Label( { text: props.label, icon: props.icon, align: "center" } ),
 		] );
 
-		this._showLabel( );
+		this.#showLabel( );
 
+		// a slider that takes the focus; its name for a Form
 		this.setAttribute( "tabindex", 0 );
 		this.setAttribute( "role", "slider" );
 
@@ -114,38 +120,68 @@ export class Knob extends Component<KnobProps,KnobEvents> {
 		}
 
 		// the dial is turned; the label is not
-		this._dial.setDOMEvents( {
-			pointerdown: ( ev ) => this._on_pointerdown( ev ),
-			pointermove: ( ev ) => this._on_pointermove( ev ),
-			pointerup: ( ev ) => this._on_pointerup( ev ),
-			pointercancel: ( ev ) => this._on_pointerup( ev ),
-			dblclick: ( ) => this._on_dblclick( ),
+		this.#dial.setDOMEvents( {
+			pointerdown: ( ev ) => this.#on_pointerdown( ev ),
+			pointermove: ( ev ) => this.#on_pointermove( ev ),
+			pointerup: ( ev ) => this.#on_pointerup( ev ),
+			pointercancel: ( ev ) => this.#on_pointerup( ev ),
+			dblclick: ( ) => this.#on_dblclick( ),
 		} );
 
+		// the wheel and the keys, on the whole knob
 		this.setDOMEvents( {
-			wheel: ( ev ) => this._on_wheel( ev ),
-			keydown: ( ev ) => this._on_key( ev ),
+			wheel: ( ev ) => this.#on_wheel( ev ),
+			keydown: ( ev ) => this.#on_key( ev ),
 		} );
 
-		this._value = this._fix( props.value ?? this._min( ) );
-		this._update( );
+		// the value at start, shown with no event
+		this.#value = this.#fix( props.value ?? this.#min( ) );
+		this.#update( );
 	}
 
-	private _min( ) { return this.props.min ?? 0; }
-	private _max( ) { return this.props.max ?? 100; }
-	private _step( ) { return this.props.step ?? 1; }
-	private _turn( ) { return this.props.turn ?? 360; }
+	/**
+	 * The lowest value of a range (0 by default).
+	 */
+	#min( ) {
+		return this.props.min ?? 0;
+	}
 
-	// on the step (from min on a range), between min and max on a range
-	private _fix( v: number ) {
-		const step = this._step( );
+	/**
+	 * The highest value of a range (100 by default).
+	 */
+	#max( ) {
+		return this.props.max ?? 100;
+	}
 
+	/**
+	 * The step of the value (1 by default); 0: no rounding.
+	 */
+	#step( ) {
+		return this.props.step ?? 1;
+	}
+
+	/**
+	 * Infinite: the value of a whole turn (360 by default).
+	 */
+	#turn( ) {
+		return this.props.turn ?? 360;
+	}
+
+	/**
+	 * Returns v rounded to the step (counted from min on a range), and kept between min and max
+	 * on a range.
+	 */
+	#fix( v: number ) {
+		const step = this.#step( );
+
+		// infinite: only the step
 		if( this.props.infinite ) {
 			return step>0 ? Math.round( v/step )*step : v;
 		}
 
-		const min = this._min( );
-		const max = this._max( );
+		// range: the step from min, then the bounds (max below min counts as min)
+		const min = this.#min( );
+		const max = this.#max( );
 
 		if( step>0 ) {
 			v = min + Math.round( (v-min)/step )*step;
@@ -154,196 +190,285 @@ export class Knob extends Component<KnobProps,KnobEvents> {
 		return clamp( v, min, Math.max( min, max ) );
 	}
 
-	// the angle of the point of the page, around the center: 0 at the top, clockwise
-	private _angleOf( ev: PointerEvent ) {
-		const dx = ev.clientX - this._center.x;
-		const dy = ev.clientY - this._center.y;
+	/**
+	 * The angle of the pointer around the center of the dial, in degrees: 0 at the top,
+	 * clockwise, -180 to 180.
+	 */
+	#angleOf( ev: PointerEvent ) {
+		const dx = ev.clientX - this.#center.x;
+		const dy = ev.clientY - this.#center.y;
 		return Math.atan2( dx, -dy ) * 180 / Math.PI;
 	}
 
-	private _on_pointerdown( ev: PointerEvent ) {
+	/**
+	 * Starts a drag of the dial: takes the focus and captures the pointer.
+	 */
+	#on_pointerdown( ev: PointerEvent ) {
+		// the knob takes the press, and the focus for the wheel and the keys
 		ev.stopPropagation( );
 		ev.preventDefault( );
 
 		this.focus( );
 
-		const rc = this._dial.getBoundingRect( );
-		this._center = { x: rc.left + rc.width/2, y: rc.top + rc.height/2 };
-		this._angle = this._angleOf( ev );
-		this._raw = this._value;
+		// the center is measured once for the drag; the drag starts from the value shown
+		const rc = this.#dial.getBoundingRect( );
+		this.#center = { x: rc.left + rc.width/2, y: rc.top + rc.height/2 };
+		this.#angle = this.#angleOf( ev );
+		this.#raw = this.#value;
 
+		// the pointer is captured until it is released
 		this.addClass( "dragging" );
-		this._dial.setCapture( ev.pointerId );
+		this.#dial.setCapture( ev.pointerId );
 	}
 
-	// the knob follows the turn of the pointer, not its position: no jump when it is taken,
-	// nor from max to min on a range
-	private _on_pointermove( ev: PointerEvent ) {
-		if( !this._center ) {
+	/**
+	 * While dragged: turns the knob by the angle the pointer turned since its last move; fires
+	 * `change`. It follows the turn of the pointer, not its position: no jump when it is taken,
+	 * nor from max to min on a range.
+	 */
+	#on_pointermove( ev: PointerEvent ) {
+		if( !this.#center ) {
 			return;
 		}
 
-		const angle = this._angleOf( ev );
-		let delta = angle - this._angle;
+		// the angle turned since the last move
+		const angle = this.#angleOf( ev );
+		let delta = angle - this.#angle;
 
 		// across ±180°: the short way
-		if( delta>180 ) delta -= 360;
-		else if( delta<-180 ) delta += 360;
+		if( delta>180 ) {
+			delta -= 360;
+		}
+		else if( delta<-180 ) {
+			delta += 360;
+		}
 
-		this._angle = angle;
+		this.#angle = angle;
 
+		// the raw value moves by that angle: a turn is worth `turn` when infinite, the arc is
+		// worth max-min on a range
 		if( this.props.infinite ) {
-			this._raw += delta / 360 * this._turn( );
+			this.#raw += delta / 360 * this.#turn( );
 		}
 		else {
-			const min = this._min( );
-			const max = this._max( );
-			this._raw = clamp( this._raw + delta / SWEEP * (max-min), min, max );
+			const min = this.#min( );
+			const max = this.#max( );
+			this.#raw = clamp( this.#raw + delta / SWEEP * (max-min), min, max );
 		}
 
-		this._set( this._fix( this._raw ), true );
+		// the value shown is on the step; the raw value keeps what is between two steps
+		this.#set( this.#fix( this.#raw ), true );
 	}
 
-	private _on_pointerup( ev: PointerEvent ) {
-		if( this._center ) {
-			this._dial.releaseCapture( ev.pointerId );
+	/**
+	 * Ends the drag: the pointer is released.
+	 */
+	#on_pointerup( ev: PointerEvent ) {
+		if( this.#center ) {
+			this.#dial.releaseCapture( ev.pointerId );
 			this.removeClass( "dragging" );
-			this._center = null;
+			this.#center = null;
 		}
 	}
 
-	// infinite: back to the value it started with (0 by default)
-	private _on_dblclick( ) {
+	/**
+	 * Infinite: back to props.value, the value it started with (0 by default); fires `change`.
+	 */
+	#on_dblclick( ) {
 		if( this.props.infinite ) {
-			this._set( this._fix( this.props.value ?? 0 ), true );
+			this.#set( this.#fix( this.props.value ?? 0 ), true );
 		}
 	}
 
-	// only with the focus: the wheel over the page scrolls it, and does not turn the knobs it meets
-	private _on_wheel( ev: WheelEvent ) {
+	/**
+	 * A step per wheel notch, ten with ctrl; fires `change`. Only with the focus: the wheel over
+	 * the page scrolls it, and does not turn the knobs it meets.
+	 */
+	#on_wheel( ev: WheelEvent ) {
 		if( !this.hasFocus( ) || !ev.deltaY ) {
 			return;
 		}
 
 		ev.preventDefault( );
-		this._inc( ev.deltaY<0 ? 1 : -1, ev.ctrlKey );
+		this.#inc( ev.deltaY<0 ? 1 : -1, ev.ctrlKey );
 	}
 
-	private _on_key( ev: KeyboardEvent ) {
+	/**
+	 * The keys: arrows by a step (ten with ctrl), page up/down by ten steps, home and end to min
+	 * and max on a range; fires `change`. Other keys are left to the page.
+	 */
+	#on_key( ev: KeyboardEvent ) {
 		switch( ev.key ) {
 			case "ArrowRight":
-			case "ArrowUp": this._inc( 1, ev.ctrlKey ); break;
+			case "ArrowUp": {
+				this.#inc( 1, ev.ctrlKey );
+				break;
+			}
 
 			case "ArrowLeft":
-			case "ArrowDown": this._inc( -1, ev.ctrlKey ); break;
+			case "ArrowDown": {
+				this.#inc( -1, ev.ctrlKey );
+				break;
+			}
 
-			case "PageUp": this._inc( 1, true ); break;
-			case "PageDown": this._inc( -1, true ); break;
+			case "PageUp": {
+				this.#inc( 1, true );
+				break;
+			}
+			case "PageDown": {
+				this.#inc( -1, true );
+				break;
+			}
 
 			case "Home": {
-				if( this.props.infinite ) return;
-				this._set( this._min( ), true );
+				if( this.props.infinite ) {
+					return;
+				}
+
+				this.#set( this.#min( ), true );
 				break;
 			}
 
 			case "End": {
-				if( this.props.infinite ) return;
-				this._set( this._fix( this._max( ) ), true );
+				if( this.props.infinite ) {
+					return;
+				}
+
+				this.#set( this.#fix( this.#max( ) ), true );
 				break;
 			}
 
-			default:
+			default: {
 				return;
+			}
 		}
 
+		// a key taken does not scroll the page
 		ev.preventDefault( );
 	}
 
-	// a step, ten with ctrl
-	private _inc( sens: number, big: boolean ) {
-		const step = this._step( ) || 1;
-		this._set( this._fix( this._value + sens * step * (big ? 10 : 1) ), true );
+	/**
+	 * Moves the value by a step, ten when big; fires `change`.
+	 * sens: 1 to increase, -1 to decrease.
+	 */
+	#inc( sens: number, big: boolean ) {
+		const step = this.#step( ) || 1;
+		this.#set( this.#fix( this.#value + sens * step * (big ? 10 : 1) ), true );
 	}
 
-	// notify: a change made by the user (pointer, wheel, keys); not by the code, nor at the construction
-	private _set( v: number, notify: boolean ) {
-		if( v===this._value ) {
+	/**
+	 * Sets the value and shows it; nothing when it does not change.
+	 * notify: fire `change`, for a change made by the user (pointer, wheel, keys); not by the
+	 * code, nor at the construction.
+	 */
+	#set( v: number, notify: boolean ) {
+		if( v===this.#value ) {
 			return;
 		}
 
-		this._value = v;
-		this._update( );
+		this.#value = v;
+		this.#update( );
 
 		if( notify ) {
 			this.fire( "change", { value: v } );
 		}
 	}
 
-	private _update( ) {
+	/**
+	 * Turns the cap to the value, fills the arc of a range and sets the aria values.
+	 */
+	#update( ) {
 		let angle: number;
 
+		// infinite: a turn per `turn` of value
 		if( this.props.infinite ) {
-			angle = ( this._value / this._turn( ) * 360 ) % 360;
-			this.setAria( "aria-valuenow", this._value );
+			angle = ( this.#value / this.#turn( ) * 360 ) % 360;
+			this.setAria( "aria-valuenow", this.#value );
 		}
 		else {
-			const min = this._min( );
-			const max = this._max( );
-			const perc = max>min ? (this._value-min) / (max-min) : 0;
+			// range: the share of min to max on the arc, the arc filled up to it
+			const min = this.#min( );
+			const max = this.#max( );
+			const perc = max>min ? (this.#value-min) / (max-min) : 0;
 
 			angle = -SWEEP/2 + perc * SWEEP;
 			this.setStyleVariable( "--knob-perc", perc*SWEEP + "deg" );
 
 			this.setAria( "aria-valuemin", min );
 			this.setAria( "aria-valuemax", max );
-			this.setAria( "aria-valuenow", this._value );
+			this.setAria( "aria-valuenow", this.#value );
 		}
 
 		this.setStyleVariable( "--knob-angle", angle + "deg" );
 	}
 
-	// no label nor icon: no room under the dial
-	private _showLabel( ) {
-		this._label.show( !!( this.props.label || this.props.icon ) );
+	/**
+	 * Hides the label when it has no text nor icon: no room under the dial.
+	 */
+	#showLabel( ) {
+		this.#label.show( !!( this.props.label || this.props.icon ) );
 	}
 
+	/**
+	 * Changes the text under the dial; none hides it when there is no icon either.
+	 */
 	setLabel( text: string | UnsafeHtml ) {
 		this.props.label = text;
-		this._label.setText( text );
-		this._showLabel( );
+		this.#label.setText( text );
+		this.#showLabel( );
 	}
 
+	/**
+	 * Changes the icon under the dial; none hides it when there is no text either.
+	 */
 	setIcon( icon: string ) {
 		this.props.icon = icon;
-		this._label.setIcon( icon );
-		this._showLabel( );
+		this.#label.setIcon( icon );
+		this.#showLabel( );
 	}
 
+	/**
+	 * Changes the lowest value of a range; the value is kept in the new bounds, with no event.
+	 */
 	setMin( min: number ) {
 		this.props.min = min;
-		this._value = this._fix( this._value );
-		this._update( );
+		this.#value = this.#fix( this.#value );
+		this.#update( );
 	}
 
+	/**
+	 * Changes the highest value of a range; the value is kept in the new bounds, with no event.
+	 */
 	setMax( max: number ) {
 		this.props.max = max;
-		this._value = this._fix( this._value );
-		this._update( );
+		this.#value = this.#fix( this.#value );
+		this.#update( );
 	}
 
+	/**
+	 * Sets the value, on the step and in the bounds; does not fire `change`.
+	 */
 	setValue( v: number ) {
-		this._set( this._fix( v ), false );
+		this.#set( this.#fix( v ), false );
 	}
 
+	/**
+	 * The value shown, on the step.
+	 */
 	getValue( ) {
-		return this._value;
+		return this.#value;
 	}
 
+	/**
+	 * "form-element": the value as a number for a Form; always valid.
+	 */
 	override queryInterface<T extends IComponentInterface>( name: string ): T {
 		if( name=="form-element" ) {
 			const i: IFormElement = {
 				getRawValue: ( ) => this.getValue( ),
-				setRawValue: ( v: any ) => { this.setValue( +v ); },
+				setRawValue: ( v: any ) => {
+					this.setValue( +v );
+				},
 				isValid: ( ) => true,
 			};
 
