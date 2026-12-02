@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DataModel | x4js - v2.3.33</title><meta name="description" content="Documentation for x4js"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">x4js - v2.3.33</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DataModel | x4js - v2.3.34</title><meta name="description" content="Documentation for x4js"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">x4js - v2.3.34</a>
 <div id="tsd-toolbar-links"><a href="https://github.com/rlibre/x4">GitHub</a></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -11,14 +11,15 @@
 <li><a href="" aria-current="page">DataModel</a></li></ul>
 <h1>Class DataModel&lt;T&gt;</h1></div>
 <section class="tsd-panel tsd-comment">
-<div class="tsd-comment tsd-typography"><p>record model</p>
+<div class="tsd-comment tsd-typography"><p>Describes the fields of a record, declared by the data decorators on a subclass, or given to
+the constructor and to addField. Reads, converts and checks records.</p>
 </div></section>
 <section class="tsd-panel">
 <h4>Type Parameters</h4>
 <ul class="tsd-type-parameter-list">
 <li><span id="t"><span class="tsd-kind-type-parameter">T</span> = <span class="tsd-signature-type">any</span></span></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L267">src/core/core_data.ts:267</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L259">src/core/core_data.ts:259</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -50,6 +51,8 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="constructordatamodel"><span class="tsd-signature-keyword">new</span> <span class="tsd-kind-constructor-signature">DataModel</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#constructordatamodelt">T</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">fields</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="" class="tsd-signature-type tsd-kind-class">DataModel</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#t">T</a><span class="tsd-signature-symbol">&gt;</span><a href="#constructordatamodel" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>A model of the fields given, the first one as id; none: the fields of the decorators.</p>
+</div>
 <section class="tsd-panel">
 <h4>Type Parameters</h4>
 <ul class="tsd-type-parameter-list">
@@ -60,7 +63,7 @@
 <li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">fields</span>: <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">DataModel</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#t">T</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L269">src/core/core_data.ts:269</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L264">src/core/core_data.ts:264</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -70,7 +73,8 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="_convertfield-1"><span class="tsd-kind-call-signature">_convertField</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">field</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">input</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><a href="#_convertfield-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>field conversion</p>
+<div class="tsd-comment tsd-typography"><p>Converts a value read from data to the type of field: float (rounded to field.prec
+decimals), int, date (from a string). The other types are returned as given.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -81,17 +85,17 @@
 <li><span><span class="tsd-kind-parameter">input</span>: <span class="tsd-signature-type">any</span></span>
 <div class="tsd-comment tsd-typography"><p>value to convert</p>
 </div></li></ul></div>
-<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">any</span></h4><p>the field value in it's original form</p>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">any</span></h4><p>the value in the type of the field</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L386">src/core/core_data.ts:386</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L380">src/core/core_data.ts:380</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addfield"><span>add<wbr/>Field</span><a href="#addfield" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="addfield-1"><span class="tsd-kind-call-signature">addField</span><span class="tsd-signature-symbol">(</span><span class="tsd-signature-symbol">...</span><span class="tsd-kind-parameter">fields</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#addfield-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>dynamic DataModel</p>
+<div class="tsd-comment tsd-typography"><p>Adds fields to the model; the first one becomes the id when the model has none.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -99,14 +103,14 @@
 <li><span><span class="tsd-signature-symbol">...</span><span class="tsd-kind-parameter">fields</span>: <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L279">src/core/core_data.ts:279</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L273">src/core/core_data.ts:273</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getfield"><span>get<wbr/>Field</span><a href="#getfield" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="getfield-1"><span class="tsd-kind-call-signature">getField</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">rec</span><span class="tsd-signature-symbol">:</span> <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><a href="#getfield-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>get field value (as string)</p>
+<div class="tsd-comment tsd-typography"><p>The value of a field of rec as a string; '' when it is null or undefined.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -118,19 +122,19 @@
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">string</span></h4>
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-example">
-<h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-5">let</span><span class="hl-1"> </span><span class="hl-4">value</span><span class="hl-1"> = </span><span class="hl-4">record</span><span class="hl-1">.</span><span class="hl-0">get</span><span class="hl-1">(</span><span class="hl-2">&#39;field1&#39;</span><span class="hl-1">);</span>
+<h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-5">let</span><span class="hl-1"> </span><span class="hl-4">value</span><span class="hl-1"> = </span><span class="hl-4">model</span><span class="hl-1">.</span><span class="hl-0">getField</span><span class="hl-1">( </span><span class="hl-2">&#39;field1&#39;</span><span class="hl-1">, </span><span class="hl-4">rec</span><span class="hl-1"> );</span>
 </code><button type="button">Copy</button></pre>
 
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L486">src/core/core_data.ts:486</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L476">src/core/core_data.ts:476</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getfieldindex"><span>get<wbr/>Field<wbr/>Index</span><a href="#getfieldindex" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="getfieldindex-1"><span class="tsd-kind-call-signature">getFieldIndex</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#getfieldindex-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>return the field index by name</p>
+<div class="tsd-comment tsd-typography"><p>The index of the field name in getFields, -1 when unknown.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -138,27 +142,28 @@
 <li><span><span class="tsd-kind-parameter">name</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">number</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L329">src/core/core_data.ts:329</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L321">src/core/core_data.ts:321</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getfields"><span>get<wbr/>Fields</span><a href="#getfields" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="getfields-1"><span class="tsd-kind-call-signature">getFields</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">[]</span><a href="#getfields-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>MUST IMPLEMENT</p>
+<div class="tsd-comment tsd-typography"><p>The fields of the model, in order, a parent class's first.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <a href="../interfaces/FieldInfo.html" class="tsd-signature-type tsd-kind-interface">FieldInfo</a><span class="tsd-signature-symbol">[]</span></h4><p>fields descriptors</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L297">src/core/core_data.ts:297</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L290">src/core/core_data.ts:290</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getid"><span>get<wbr/>ID</span><a href="#getid" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="getid-1"><span class="tsd-kind-call-signature">getID</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">rec</span><span class="tsd-signature-symbol">:</span> <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><a href="#getid-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>get the record unique identifier
-by default the return value is the first field</p>
+<div class="tsd-comment tsd-typography"><p>The id of rec: the value of its id field, the one marked by <a href="http://data.id">data.id</a>( ), or the first field
+given to the constructor or to addField. null when rec is null; undefined when the model
+has no id field.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -167,14 +172,15 @@ by default the return value is the first field</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">any</span></h4><p>unique identifier</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L436">src/core/core_data.ts:436</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L422">src/core/core_data.ts:422</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getraw"><span>get<wbr/>Raw</span><a href="#getraw" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="getraw-1"><span class="tsd-kind-call-signature">getRaw</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">rec</span><span class="tsd-signature-symbol">:</span> <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><a href="#getraw-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>get raw value of a field</p>
+<div class="tsd-comment tsd-typography"><p>The value of a field of rec, as stored; for a field with a calc function, its result.
+undefined for an unknown field or an index out of range.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -185,14 +191,15 @@ by default the return value is the first field</p>
 <li><span><span class="tsd-kind-parameter">rec</span>: <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">any</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L447">src/core/core_data.ts:447</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L436">src/core/core_data.ts:436</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="serialize"><span>serialize</span><a href="#serialize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="serialize-1"><span class="tsd-kind-call-signature">serialize</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#serializet">T</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">input</span><span class="tsd-signature-symbol">:</span> <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#serializet">T</a><a href="#serialize-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>default serializer</p>
+<div class="tsd-comment tsd-typography"><p>Copies the values of the fields of input to a plain object, except the fields that have a
+calc function.</p>
 </div>
 <section class="tsd-panel">
 <h4>Type Parameters</h4>
@@ -205,14 +212,14 @@ by default the return value is the first field</p>
 <h4 class="tsd-returns-title">Returns <a class="tsd-signature-type tsd-kind-type-parameter" href="#serializet">T</a></h4><p>an object with known record values</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L339">src/core/core_data.ts:339</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L331">src/core/core_data.ts:331</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="unserialize"><span>un<wbr/>Serialize</span><a href="#unserialize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="unserialize-1"><span class="tsd-kind-call-signature">unSerialize</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">data</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">id</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#t">T</a><span class="tsd-signature-symbol">&gt;</span><a href="#unserialize-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>default unserializer</p>
+<div class="tsd-comment tsd-typography"><p>Makes a record from data: the fields of the model that data holds, converted by their type.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -220,24 +227,29 @@ by default the return value is the first field</p>
 <li><span><span class="tsd-kind-parameter">data</span>: <span class="tsd-signature-type">any</span></span>
 <div class="tsd-comment tsd-typography"><p>input data</p>
 </div></li>
-<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">id</span>: <span class="tsd-signature-type">any</span></span></li></ul></div>
+<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">id</span>: <span class="tsd-signature-type">any</span></span>
+<div class="tsd-comment tsd-typography"><p>the record id when given; otherwise data must hold it</p>
+</div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#t">T</a><span class="tsd-signature-symbol">&gt;</span></h4><p>a new Record</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L357">src/core/core_data.ts:357</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L349">src/core/core_data.ts:349</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="validate"><span>validate</span><a href="#validate" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="validate-1"><span class="tsd-kind-call-signature">validate</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">record</span><span class="tsd-signature-symbol">:</span> <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Error</span><span class="tsd-signature-symbol">[]</span><a href="#validate-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Checks the required fields of record: an error for each one whose value is missing or ''.</p>
+</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
 <li><span><span class="tsd-kind-parameter">record</span>: <a href="../types/DataRecord.html" class="tsd-signature-type tsd-kind-type-alias">DataRecord</a></span></li></ul></div>
-<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Error</span><span class="tsd-signature-symbol">[]</span></h4><aside class="tsd-sources">
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Error</span><span class="tsd-signature-symbol">[]</span></h4><p>the errors, null when there is none</p>
+<aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/rlibre/x4/blob/003bbcb0ff34e3f81e16620cddd3f4baede3e509/src/core/core_data.ts#L306">src/core/core_data.ts:306</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/rlibre/x4/blob/ad1716327b7c989a7320e8a9eb6b5abd3b15d149/src/core/core_data.ts#L299">src/core/core_data.ts:299</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -258,7 +270,7 @@ by default the return value is the first field</p>
 <div><a href="#_convertfield" class="tsd-is-protected"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>_<wbr/>convert<wbr/>Field</span></a><a href="#addfield"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>add<wbr/>Field</span></a><a href="#getfield"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Field</span></a><a href="#getfieldindex"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Field<wbr/>Index</span></a><a href="#getfields"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Fields</span></a><a href="#getid"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>ID</span></a><a href="#getraw"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Raw</span></a><a href="#serialize"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>serialize</span></a><a href="#unserialize"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>un<wbr/>Serialize</span></a><a href="#validate"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>validate</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav id="tsd-sidebar-links" class="tsd-navigation"><a href="https://github.com/rlibre/x4" class="tsd-nav-link">GitHub</a></nav>
-<nav class="tsd-navigation"><a href="../modules.html">x4js - v2.3.33</a>
+<nav class="tsd-navigation"><a href="../modules.html">x4js - v2.3.34</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>
