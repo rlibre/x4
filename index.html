@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="./"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>x4js - v2.3.36</title><meta name="description" content="Documentation for x4js"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="assets/style.css"/><link rel="stylesheet" href="assets/highlight.css"/><script defer src="assets/main.js"></script><script async src="assets/icons.js" id="tsd-icons-script"></script><script async src="assets/search.js" id="tsd-search-script"></script><script async src="assets/navigation.js" id="tsd-nav-script"></script><script async src="assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="index.html" class="title">x4js - v2.3.36</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="./"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>x4js - v2.3.37</title><meta name="description" content="Documentation for x4js"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="assets/style.css"/><link rel="stylesheet" href="assets/highlight.css"/><script defer src="assets/main.js"></script><script async src="assets/icons.js" id="tsd-icons-script"></script><script async src="assets/search.js" id="tsd-search-script"></script><script async src="assets/navigation.js" id="tsd-nav-script"></script><script async src="assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="index.html" class="title">x4js - v2.3.37</a>
 <div id="tsd-toolbar-links"><a href="https://github.com/rlibre/x4">GitHub</a></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -7,99 +7,263 @@
 <div class="container container-main">
 <div class="col-content">
 <div class="tsd-page-title">
-<h1>x4js - v2.3.36</h1></div>
+<h1>x4js - v2.3.37</h1></div>
 <div class="tsd-panel tsd-typography"><picture>
 	<source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rlibre/x4/main/logox4-v3-dark.svg">
 	<img src="https://raw.githubusercontent.com/rlibre/x4/main/logox4-v3.svg" alt="x4 logo" width="96">
 </picture>
 <h1 id="x4js" class="tsd-anchor-link">x4js<a href="#x4js" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h1>
 <p><strong>Build applications. Not markup.</strong></p>
-<p>A TypeScript framework for dense, professional interfaces. Persistent objects, real DOM, typed events — and JSX when it makes the tree easier to read.</p>
+<p>A TypeScript framework designed to make application development fast and straightforward.</p>
+<p>A complete UI toolkit, application services, development tools and integrated AI assistance. Everything is designed to work together, so you can start building your application immediately.</p>
 <p>TypeScript · Web + Desktop · MIT</p>
 <p><a href="https://x4js.org">Home page</a> · <a href="https://x4js.org/doc/en/getting-started/">Getting started</a> · <a href="https://x4js.org/doc/en/">Documentation</a> · <a href="https://x4js.org/doc/gallery/">Gallery</a> · <a href="https://rlibre.github.io/x4/index.html">API reference</a> · <a href="https://x4js.org/llms.txt">llms.txt</a></p>
-<h2 id="try-x4" class="tsd-anchor-link">Try x4<a href="#try-x4" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<h2 id="get-started-in-minutes" class="tsd-anchor-link">Get started in minutes<a href="#get-started-in-minutes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>x4 ships with ready-to-use project templates for <strong>Web, Electron and Wails applications</strong>, so you can start building immediately without setting up the development environment yourself.</p>
 <pre><code class="sh"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">x4js</span><span class="hl-1"> </span><span class="hl-2">create</span><span class="hl-1"> </span><span class="hl-2">my-app</span><br/><span class="hl-0">cd</span><span class="hl-1"> </span><span class="hl-2">my-app</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">dev</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>x4js create</code> installs the dependencies; <code>npm run dev</code> serves the application (<code>http://127.0.0.1:8000</code>, or the next free port) and rebuilds it on every change. In an existing project: <code>npm install x4js</code>.</p>
-<hr>
-<p>Most UI frameworks start with <code>&lt;div&gt;</code>. x4 starts with what the application is.</p>
-<h2 id="a-small-mental-model" class="tsd-anchor-link">A small mental model<a href="#a-small-mental-model" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Use the language and the browser when they already solve the problem. Add framework concepts only where they earn their place.</p>
-<ul>
-<li><strong>Component</strong> — a persistent TypeScript object associated with its real DOM. Lifecycle, events and content stay where you expect them.</li>
-<li><strong>State</strong> — observable application state through <code>Proxy</code>. Read and mutate ordinary JavaScript-shaped data: <code>state.count++</code>.</li>
-<li><strong>Events</strong> — local communication between components and objects. Typed, explicit, unsurprising: <code>button.on( &quot;click&quot;, ... )</code>.</li>
-<li><strong>Global messages</strong> — application-wide messages (<code>Application.fireGlobal</code>). Transport can be local or remote without leaking into the views.</li>
-</ul>
-<h2 id="objects-that-stay-objects" class="tsd-anchor-link">Objects that stay objects<a href="#objects-that-stay-objects" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Components are persistent instances. Create them, keep references, call methods, listen to events. No render loop to appease.</p>
-<ul>
-<li>Real DOM, updated directly</li>
-<li>Classes when identity and lifecycle are useful</li>
-<li>Modules and imports instead of a container</li>
-<li>CSS and CSS variables for styling</li>
-</ul>
+<p><code>x4js create</code> installs the dependencies. <code>npm run dev</code> serves the application and rebuilds it on every change.</p>
+<p>Build for production:</p>
+<pre><code class="sh"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">build</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Or add x4 to an existing project:</p>
+<pre><code class="sh"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">install</span><span class="hl-1"> </span><span class="hl-2">x4js</span>
+</code><button type="button">Copy</button></pre>
+
+<h2 id="build-applications-not-infrastructure" class="tsd-anchor-link">Build applications, not infrastructure<a href="#build-applications-not-infrastructure" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>x4 provides the components, services and tools needed to build professional applications from the start.</p>
+<p>There is no need to select, assemble and maintain a collection of unrelated libraries before writing your application.</p>
+<p>The framework covers user interfaces, data management, application state, navigation, events, styling, internationalization and development tooling.</p>
+<h2 id="a-familiar-way-to-build-software" class="tsd-anchor-link">A familiar way to build software<a href="#a-familiar-way-to-build-software" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>If you come from C++, C#, Java, Delphi or another object-oriented language, you'll feel at home.</p>
+<p>Components are objects, properties are properties, methods are methods, and events behave as you'd expect.</p>
+<p><strong>No new programming paradigm to learn. No need to rethink the way you build software.</strong></p>
+<p>Use the concepts you already know, with TypeScript and the web platform.</p>
+<p>Components are persistent instances. Create them, keep references, call methods and listen to events.</p>
 <pre><code class="ts"><span class="hl-3">import</span><span class="hl-1"> { </span><span class="hl-4">BoxProps</span><span class="hl-1">, </span><span class="hl-4">Button</span><span class="hl-1">, </span><span class="hl-4">Gauge</span><span class="hl-1">, </span><span class="hl-4">Label</span><span class="hl-1">, </span><span class="hl-4">VBox</span><span class="hl-1"> } </span><span class="hl-3">from</span><span class="hl-1"> </span><span class="hl-2">&quot;x4js&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-5">interface</span><span class="hl-1"> </span><span class="hl-6">DevicePanelProps</span><span class="hl-1"> </span><span class="hl-5">extends</span><span class="hl-1"> </span><span class="hl-6">BoxProps</span><span class="hl-1"> {</span><br/><span class="hl-1">	</span><span class="hl-4">name</span><span class="hl-1">: </span><span class="hl-6">string</span><span class="hl-1">;</span><br/><span class="hl-1">}</span><br/><br/><span class="hl-5">class</span><span class="hl-1"> </span><span class="hl-6">DevicePanel</span><span class="hl-1"> </span><span class="hl-5">extends</span><span class="hl-1"> </span><span class="hl-6">VBox</span><span class="hl-1">&lt;</span><span class="hl-6">DevicePanelProps</span><span class="hl-1">&gt; {</span><br/><span class="hl-1">	</span><span class="hl-5">constructor</span><span class="hl-1">( </span><span class="hl-4">props</span><span class="hl-1">: </span><span class="hl-6">DevicePanelProps</span><span class="hl-1"> ) {</span><br/><span class="hl-1">		</span><span class="hl-5">super</span><span class="hl-1">( </span><span class="hl-4">props</span><span class="hl-1"> );</span><br/><br/><span class="hl-1">		</span><span class="hl-5">this</span><span class="hl-1">.</span><span class="hl-0">setContent</span><span class="hl-1">( [</span><br/><span class="hl-1">			</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Label</span><span class="hl-1">( { </span><span class="hl-4">text:</span><span class="hl-1"> </span><span class="hl-4">props</span><span class="hl-1">.</span><span class="hl-4">name</span><span class="hl-1"> } ),</span><br/><span class="hl-1">			</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Gauge</span><span class="hl-1">( { </span><span class="hl-4">min:</span><span class="hl-1"> </span><span class="hl-7">0</span><span class="hl-1">, </span><span class="hl-4">max:</span><span class="hl-1"> </span><span class="hl-7">100</span><span class="hl-1"> } ),</span><br/><span class="hl-1">			</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Button</span><span class="hl-1">( { </span><span class="hl-4">label:</span><span class="hl-1"> </span><span class="hl-2">&quot;Restart&quot;</span><span class="hl-1"> } ),</span><br/><span class="hl-1">		] );</span><br/><span class="hl-1">	}</span><br/><span class="hl-1">}</span>
 </code><button type="button">Copy</button></pre>
 
-<h2 id="a-complete-ui-toolkit-not-just-primitives" class="tsd-anchor-link">A complete UI toolkit. Not just primitives.<a href="#a-complete-ui-toolkit-not-just-primitives" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>x4 ships with more than 50 components, the CSS foundation they use, and a theme system based on CSS variables. Start with the defaults, create your own controls, or integrate third-party UI components when they fit the job.</p>
+<p>Real DOM, updated directly. No virtual DOM or render loop.</p>
+<h2 id="a-small-mental-model" class="tsd-anchor-link">A small mental model<a href="#a-small-mental-model" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Use the language and the browser when they already solve the problem. Add framework concepts only where they are needed.</p>
 <ul>
-<li><code>HBox</code> <code>VBox</code> <code>Tabs</code> <code>Form</code> <code>Dialog</code></li>
-<li><code>Button</code> <code>TextEdit</code> <code>Combobox</code> <code>ColorPicker</code> <code>Calendar</code></li>
-<li><code>Gridview</code> <code>Spreadsheet</code> <code>Treeview</code> <code>PropertyGrid</code></li>
-<li><code>Chart</code> <code>Gauge</code> <code>DockingView</code> <code>Timeline</code></li>
-<li>Drag &amp; drop, PDF generation</li>
+<li><strong>Components</strong> — persistent TypeScript objects associated with real DOM elements.</li>
+<li><strong>State</strong> — observable application state through <code>Proxy</code>. Read and mutate ordinary JavaScript data: <code>state.count++</code>.</li>
+<li><strong>Events</strong> — typed, explicit communication between components and objects: <code>button.on( &quot;click&quot;, ... )</code>.</li>
+<li><strong>Global messages</strong> — application-wide communication through <code>Application.fireGlobal</code>. Transport can be local or remote without leaking into the views.</li>
+<li><strong>Data</strong> — models, stores and views with filtering, sorting and change notifications.</li>
 </ul>
-<p>Try them all, with their code, in the <a href="https://x4js.org/doc/gallery/">gallery</a>.</p>
-<p><strong>Easy to extend.</strong> Your own controls use exactly the same Component model as the built-ins. A custom component is just a TypeScript class with the lifecycle and DOM you need.</p>
+<h2 id="a-complete-ui-toolkit-not-just-primitives" class="tsd-anchor-link">A complete UI toolkit. Not just primitives.<a href="#a-complete-ui-toolkit-not-just-primitives" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>x4 ships with more than 50 components, their CSS foundation and a theme system based on CSS variables.</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Components and features</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Layout</td>
+<td><code>HBox</code>, <code>VBox</code>, <code>Tabs</code>, <code>DockingView</code></td>
+</tr>
+<tr>
+<td>Forms</td>
+<td><code>Form</code>, <code>Dialog</code>, <code>TextEdit</code>, <code>Combobox</code></td>
+</tr>
+<tr>
+<td>Controls</td>
+<td><code>Button</code>, <code>ColorPicker</code>, <code>Calendar</code></td>
+</tr>
+<tr>
+<td>Data</td>
+<td><code>Gridview</code>, <code>Spreadsheet</code>, <code>Treeview</code>, <code>PropertyGrid</code></td>
+</tr>
+<tr>
+<td>Visualization</td>
+<td><code>Chart</code>, <code>Gauge</code>, <code>Timeline</code></td>
+</tr>
+<tr>
+<td>Specialized interfaces</td>
+<td>Gantt, Planner, MapView, Monaco editor</td>
+</tr>
+<tr>
+<td>Interactions</td>
+<td>Drag &amp; drop, clipboard, keyboard handling</td>
+</tr>
+<tr>
+<td>Documents</td>
+<td>PDF generation, Markdown-to-PDF, SVG, barcodes</td>
+</tr>
+<tr>
+<td>Application services</td>
+<td>Routing, internationalization, local storage, global messaging</td>
+</tr>
+</tbody>
+</table>
+<p>Explore the <a href="https://x4js.org/doc/gallery/">interactive gallery</a> to see components in action, alongside their TypeScript code.</p>
+<h3 id="create-your-own-components" class="tsd-anchor-link">Create your own components<a href="#create-your-own-components" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Your own controls use exactly the same component model as the built-in ones.</p>
+<p>A custom component is just a TypeScript class with the lifecycle and DOM you need.</p>
 <pre><code class="ts"><span class="hl-3">import</span><span class="hl-1"> { </span><span class="hl-4">Component</span><span class="hl-1">, </span><span class="hl-4">ComponentProps</span><span class="hl-1"> } </span><span class="hl-3">from</span><span class="hl-1"> </span><span class="hl-2">&quot;x4js&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-5">interface</span><span class="hl-1"> </span><span class="hl-6">StatusBadgeProps</span><span class="hl-1"> </span><span class="hl-5">extends</span><span class="hl-1"> </span><span class="hl-6">ComponentProps</span><span class="hl-1"> {</span><br/><span class="hl-1">	</span><span class="hl-4">text</span><span class="hl-1">: </span><span class="hl-6">string</span><span class="hl-1">;</span><br/><span class="hl-1">}</span><br/><br/><span class="hl-5">class</span><span class="hl-1"> </span><span class="hl-6">StatusBadge</span><span class="hl-1"> </span><span class="hl-5">extends</span><span class="hl-1"> </span><span class="hl-6">Component</span><span class="hl-1">&lt;</span><span class="hl-6">StatusBadgeProps</span><span class="hl-1">&gt; {</span><br/><span class="hl-1">	</span><span class="hl-5">constructor</span><span class="hl-1">( </span><span class="hl-4">props</span><span class="hl-1">: </span><span class="hl-6">StatusBadgeProps</span><span class="hl-1"> ) {</span><br/><span class="hl-1">		</span><span class="hl-5">super</span><span class="hl-1">( </span><span class="hl-4">props</span><span class="hl-1"> );</span><br/><span class="hl-1">		</span><span class="hl-5">this</span><span class="hl-1">.</span><span class="hl-0">setContent</span><span class="hl-1">( </span><span class="hl-4">props</span><span class="hl-1">.</span><span class="hl-4">text</span><span class="hl-1"> );</span><br/><span class="hl-1">	}</span><br/><span class="hl-1">}</span>
 </code><button type="button">Copy</button></pre>
 
-<p><strong>Bring other components too.</strong> x4 does not require every control to come from x4. Third-party UI libraries can live alongside x4 components when they fit the job: one browser DOM.</p>
-<p><strong>The visual system comes with it.</strong> Component styles, layouts, visual states and theming are part of x4. The default theme is usable as-is, CSS variables keep product customization direct, and <code>Application.setTheme( &quot;dark&quot; )</code> switches to the dark theme.</p>
-<h2 id="the-difficult-ui-is-not-an-afterthought" class="tsd-anchor-link">The difficult UI is not an afterthought<a href="#the-difficult-ui-is-not-an-afterthought" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>x4's natural habitat is software people work in: data-heavy screens, industrial tools, dashboards, business applications and desktop-like interfaces.</p>
-<ul>
-<li><strong>Gridview + Spreadsheet</strong> — tabular data is a first-class use case, backed by specialized <code>DataStore</code> structures.</li>
-<li><strong>Treeview</strong> — hierarchies and navigation for serious application shells.</li>
-<li><strong>Forms + Dialogs</strong> — structured editing without rebuilding basic application controls yourself.</li>
-<li><strong>Gauge + Chart</strong> — live operational data fits naturally beside the rest of the interface.</li>
-</ul>
+<p>Third-party UI components can also live alongside x4 components. There is only one browser DOM.</p>
+<h3 id="styling-and-themes" class="tsd-anchor-link">Styling and themes<a href="#styling-and-themes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Component styles, layouts, visual states and theming are part of x4.</p>
+<p>The default theme is usable as-is. CSS variables keep customization direct.</p>
+<p>Switch to the dark theme:</p>
+<pre><code class="ts"><span class="hl-4">Application</span><span class="hl-1">.</span><span class="hl-0">setTheme</span><span class="hl-1">( </span><span class="hl-2">&quot;dark&quot;</span><span class="hl-1"> );</span>
+</code><button type="button">Copy</button></pre>
+
 <h2 id="jsx-when-it-helps-same-runtime" class="tsd-anchor-link">JSX when it helps. Same runtime.<a href="#jsx-when-it-helps-same-runtime" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>JSX is optional syntax, not an application architecture. Use object construction for directness, JSX for readable trees — both create x4 Components and real DOM.</p>
-<pre><code class="ts"><span class="hl-8">// objects</span><br/><span class="hl-5">this</span><span class="hl-1">.</span><span class="hl-0">setContent</span><span class="hl-1">( [</span><br/><span class="hl-1">	</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Label</span><span class="hl-1">( { </span><span class="hl-4">text:</span><span class="hl-1"> </span><span class="hl-2">&quot;Temperature&quot;</span><span class="hl-1"> } ),</span><br/><span class="hl-1">	</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Gauge</span><span class="hl-1">( { </span><span class="hl-4">min:</span><span class="hl-1"> </span><span class="hl-7">0</span><span class="hl-1">, </span><span class="hl-4">max:</span><span class="hl-1"> </span><span class="hl-7">100</span><span class="hl-1"> } ),</span><br/><span class="hl-1">] );</span>
+<p>JSX is optional syntax, not an application architecture.</p>
+<p>Use object construction for directness, JSX for readable trees. Both create x4 components and real DOM.</p>
+<pre><code class="ts"><span class="hl-8">// Objects</span><br/><span class="hl-5">this</span><span class="hl-1">.</span><span class="hl-0">setContent</span><span class="hl-1">( [</span><br/><span class="hl-1">	</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Label</span><span class="hl-1">( { </span><span class="hl-4">text:</span><span class="hl-1"> </span><span class="hl-2">&quot;Temperature&quot;</span><span class="hl-1"> } ),</span><br/><span class="hl-1">	</span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-0">Gauge</span><span class="hl-1">( { </span><span class="hl-4">min:</span><span class="hl-1"> </span><span class="hl-7">0</span><span class="hl-1">, </span><span class="hl-4">max:</span><span class="hl-1"> </span><span class="hl-7">100</span><span class="hl-1"> } ),</span><br/><span class="hl-1">] );</span>
 </code><button type="button">Copy</button></pre>
 
 <pre><code class="tsx"><span class="hl-8">// JSX</span><br/><span class="hl-5">this</span><span class="hl-1">.</span><span class="hl-0">setContent</span><span class="hl-1">(</span><br/><span class="hl-1">	</span><span class="hl-9">&lt;</span><span class="hl-6">VBox</span><span class="hl-9">&gt;</span><br/><span class="hl-1">		</span><span class="hl-9">&lt;</span><span class="hl-6">Label</span><span class="hl-1"> </span><span class="hl-10">text</span><span class="hl-1">=</span><span class="hl-2">&quot;Temperature&quot;</span><span class="hl-1"> </span><span class="hl-9">/&gt;</span><br/><span class="hl-1">		</span><span class="hl-9">&lt;</span><span class="hl-6">Gauge</span><span class="hl-1"> </span><span class="hl-10">min</span><span class="hl-1">=</span><span class="hl-5">{</span><span class="hl-7">0</span><span class="hl-5">}</span><span class="hl-1"> </span><span class="hl-10">max</span><span class="hl-1">=</span><span class="hl-5">{</span><span class="hl-7">100</span><span class="hl-5">}</span><span class="hl-1"> </span><span class="hl-9">/&gt;</span><br/><span class="hl-1">	</span><span class="hl-9">&lt;/</span><span class="hl-6">VBox</span><span class="hl-9">&gt;</span><br/><span class="hl-1">);</span>
 </code><button type="button">Copy</button></pre>
 
-<p>For JSX, in <code>tsconfig.json</code>: <code>&quot;jsx&quot;: &quot;react&quot;</code> and <code>&quot;jsxFactory&quot;: &quot;x4_react.create_element&quot;</code>, then <code>import { x4_react } from &quot;x4js&quot;</code> in the <code>.tsx</code> file.</p>
-<h2 id="ship-only-what-you-use" class="tsd-anchor-link">Ship only what you use<a href="#ship-only-what-you-use" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>The npm package ships TypeScript sources. Your bundler sees x4 and your application in the same module graph, so ordinary tree-shaking can remove components you never import. No virtual DOM runtime.</p>
-<p>Measured with x4js 2.3.32: an application that only shows a <code>Button</code>, built with <code>x4js build</code>, has 65 KB of JavaScript, 23 KB gzipped. Its stylesheet holds the styles of every component: 123 KB, 22 KB gzipped.</p>
-<h2 id="fast-feedback-no-ceremony" class="tsd-anchor-link">Fast feedback. No ceremony.<a href="#fast-feedback-no-ceremony" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>To enable JSX, add the following options to <code>tsconfig.json</code>:</p>
+<pre><code class="json"><span class="hl-1">{</span><br/><span class="hl-1">	</span><span class="hl-11">&quot;compilerOptions&quot;</span><span class="hl-1">: {</span><br/><span class="hl-1">		</span><span class="hl-11">&quot;jsx&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;react&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">		</span><span class="hl-11">&quot;jsxFactory&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;x4_react.create_element&quot;</span><br/><span class="hl-1">	}</span><br/><span class="hl-1">}</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Then import the JSX factory in your <code>.tsx</code> file:</p>
+<pre><code class="ts"><span class="hl-3">import</span><span class="hl-1"> { </span><span class="hl-4">x4_react</span><span class="hl-1"> } </span><span class="hl-3">from</span><span class="hl-1"> </span><span class="hl-2">&quot;x4js&quot;</span><span class="hl-1">;</span>
+</code><button type="button">Copy</button></pre>
+
+<p>No React runtime is required.</p>
+<h2 id="ai-assisted-development-built-in" class="tsd-anchor-link">AI-assisted development, built in<a href="#ai-assisted-development-built-in" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>AI integration is part of x4, not an external addition.</p>
+<p>The framework provides dedicated resources so AI coding tools can work with its actual API, understand its architecture and generate idiomatic application code.</p>
+<p>Four files ship with the npm package, in <code>node_modules/x4js/</code>:</p>
 <ul>
-<li><strong>Live reload</strong> — <code>npm run dev</code> rebuilds on every change and reloads the page; a style change applies without a reload.</li>
-<li><strong>TypeScript end to end</strong> — your application and x4 stay in the same module graph.</li>
-<li><strong>Simple tooling</strong> — <code>x4js create</code>, <code>x4js dev</code> and <code>x4js build</code>: create, run and build without adding another framework layer (<a href="https://github.com/rlibre/x4/blob/main/aicli.md">aicli.md</a>).</li>
-<li><strong>i18n ready</strong> — build multilingual interfaces without changing the component model (<code>addTranslation</code>, <code>selectLanguage</code>).</li>
+<li><a href="https://github.com/rlibre/x4/blob/main/aicontext.md">aicontext.md</a> — compact API reference generated from the source code, with exact signatures.</li>
+<li><a href="https://github.com/rlibre/x4/blob/main/aiguide.md">aiguide.md</a> — development patterns, framework conventions and common mistakes to avoid.</li>
+<li><a href="https://github.com/rlibre/x4/blob/main/aicoding.md">aicoding.md</a> — how the code is written: layout, comments and naming.</li>
+<li><a href="https://github.com/rlibre/x4/blob/main/aicli.md">aicli.md</a> — command-line tools and project configuration.</li>
 </ul>
-<h2 id="readable-by-humans-predictable-for-machines" class="tsd-anchor-link">Readable by humans. Predictable for machines.<a href="#readable-by-humans-predictable-for-machines" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Three files written for AI assistants ship with the package, in <code>node_modules/x4js/</code>. Give them to your assistant before asking it to write x4js code:</p>
-<ul>
-<li><a href="https://github.com/rlibre/x4/blob/main/aicontext.md">aicontext.md</a>: compact API reference, with exact signatures</li>
-<li><a href="https://github.com/rlibre/x4/blob/main/aiguide.md">aiguide.md</a>: how to write idiomatic x4js code</li>
-<li><a href="https://github.com/rlibre/x4/blob/main/aicli.md">aicli.md</a>: the <code>x4js</code> command line and <code>x4.config.json</code></li>
-</ul>
-<p>With Claude Code, install the x4js plugin instead: its skill reads these files from your project by itself.</p>
+<h3 id="claude-code" class="tsd-anchor-link">Claude Code<a href="#claude-code" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>A dedicated plugin automatically provides the assistant with the framework's resources from your project.</p>
 <pre><code class="sh"><span class="hl-0">claude</span><span class="hl-1"> </span><span class="hl-2">plugin</span><span class="hl-1"> </span><span class="hl-2">marketplace</span><span class="hl-1"> </span><span class="hl-2">add</span><span class="hl-1"> </span><span class="hl-2">rlibre/x4</span><br/><span class="hl-0">claude</span><span class="hl-1"> </span><span class="hl-2">plugin</span><span class="hl-1"> </span><span class="hl-2">install</span><span class="hl-1"> </span><span class="hl-2">x4js@rlibre</span>
 </code><button type="button">Copy</button></pre>
 
-<p>For an assistant that reads the web: <a href="https://x4js.org/llms.txt">llms.txt</a>, and <a href="https://x4js.org/llms-full.txt">llms-full.txt</a> with the three files in full.</p>
+<h3 id="other-ai-assistants" class="tsd-anchor-link">Other AI assistants<a href="#other-ai-assistants" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>The framework's AI resources are also available online:</p>
+<ul>
+<li><a href="https://x4js.org/llms.txt">llms.txt</a></li>
+<li><a href="https://x4js.org/llms-full.txt">llms-full.txt</a></li>
+</ul>
+<p>The developer and the AI work with the same framework, the same components, the same APIs, the same programming model and the same coding conventions.</p>
+<h2 id="web-and-desktop" class="tsd-anchor-link">Web and desktop<a href="#web-and-desktop" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>The same UI programming model works for browser-based applications and desktop applications using Electron or Wails.</p>
+<p>x4 is particularly suited to software people work in:</p>
+<ul>
+<li>Business and management applications</li>
+<li>Industrial tools</li>
+<li>Engineering software</li>
+<li>Monitoring and control systems</li>
+<li>Data-intensive applications</li>
+<li>Dashboards</li>
+<li>Desktop-style interfaces</li>
+</ul>
+<p>Data grids, spreadsheets, docking interfaces, forms, charts and specialized controls are part of the framework, not features you have to build yourself.</p>
+<h2 id="fast-feedback-simple-tooling" class="tsd-anchor-link">Fast feedback. Simple tooling.<a href="#fast-feedback-simple-tooling" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>The development tools are included.</p>
+<ul>
+<li><code>x4js create</code> — create a project from a ready-to-use template.</li>
+<li><code>x4js dev</code> — development server with automatic rebuild and live reload.</li>
+<li><code>x4js build</code> — production build.</li>
+</ul>
+<p>Style changes are applied without reloading the page.</p>
+<p>TypeScript, bundling and styles are handled by the integrated tooling.</p>
+<p>See <a href="https://github.com/rlibre/x4/blob/main/aicli.md">aicli.md</a> for command-line options and project configuration.</p>
+<h2 id="ship-only-what-you-use" class="tsd-anchor-link">Ship only what you use<a href="#ship-only-what-you-use" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>The npm package ships TypeScript sources.</p>
+<p>Your bundler sees x4 and your application in the same module graph, so ordinary tree-shaking can remove components you never import.</p>
+<p>Measured with x4js 2.3.32, for an application that only displays a <code>Button</code>, built with <code>x4js build</code>:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align:right">Uncompressed</th>
+<th style="text-align:right">Gzip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JavaScript</td>
+<td style="text-align:right">65 KB</td>
+<td style="text-align:right">23 KB</td>
+</tr>
+<tr>
+<td>CSS</td>
+<td style="text-align:right">123 KB</td>
+<td style="text-align:right">22 KB</td>
+</tr>
+</tbody>
+</table>
+<p>The stylesheet includes the styles of every component.</p>
+<h2 id="minimal-dependencies" class="tsd-anchor-link">Minimal dependencies<a href="#minimal-dependencies" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>x4 has only two package dependencies:</p>
+<ul>
+<li><strong>esbuild</strong> — bundling, development server and builds.</li>
+<li><strong>esbuild-sass-plugin</strong> — SCSS styles.</li>
+</ul>
+<p>Both are related to development and build tooling. The framework's application functionality does not rely on third-party runtime libraries.</p>
+<h2 id="documentation" class="tsd-anchor-link">Documentation<a href="#documentation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Documentation is available at <a href="https://x4js.org">x4js.org</a>, for both developers and AI coding tools.</p>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://x4js.org/doc/en/getting-started/">Getting started</a></td>
+<td>Create and run your first application</td>
+</tr>
+<tr>
+<td><a href="https://x4js.org/doc/en/">Developer manual</a></td>
+<td>Application structure, programming model, components, layouts, events and services</td>
+</tr>
+<tr>
+<td><a href="https://rlibre.github.io/x4/index.html">API reference</a></td>
+<td>Searchable API documentation generated from the TypeScript sources</td>
+</tr>
+<tr>
+<td><a href="https://x4js.org/doc/gallery/">Interactive gallery</a></td>
+<td>Live component demonstrations with their source code</td>
+</tr>
+<tr>
+<td><a href="https://x4js.org/llms-full.txt">AI documentation</a></td>
+<td>API context, development guidelines and tooling documentation</td>
+</tr>
+</tbody>
+</table>
+<p>The developer manual is available in English and French.</p>
 <h2 id="z4js-the-same-idea-server-side" class="tsd-anchor-link">z4js: the same idea, server side<a href="#z4js-the-same-idea-server-side" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><em>In development.</em> z4js is the backend counterpart of x4js: plain TypeScript classes, very few dependencies, secure by default. Routes, sessions, access rights, migrations, Postgres or SQLite, workers and logs come in one package, written together.</p>
+<p><em>In development.</em></p>
+<p><a href="https://z4js.org">z4js</a> is the backend counterpart of x4js, designed to provide a complete full-stack development environment.</p>
+<p>It follows the same principles: familiar TypeScript programming, integrated functionality, minimal dependencies and dedicated AI resources.</p>
+<p>z4js includes:</p>
+<ul>
+<li>HTTP endpoints and typed request handling</li>
+<li>Authentication, sessions and access rights</li>
+<li>Input validation and controlled file uploads</li>
+<li>PostgreSQL and SQLite</li>
+<li>Database migrations</li>
+<li>Background workers and task management</li>
+<li>WebSockets and real-time notifications</li>
+<li>Logging and OpenAPI generation</li>
+</ul>
+<p>Secure by default.</p>
+<p>Together, x4 and z4js aim to cover the development of complete applications, from the user interface to the database, within a coherent TypeScript environment.</p>
 <p><a href="https://z4js.org">z4js.org</a> · <a href="https://github.com/rlibre/z4js">z4js on GitHub</a></p>
 <h2 id="license" class="tsd-anchor-link">License<a href="#license" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>MIT — see <a href="https://github.com/rlibre/x4/blob/main/LICENSE">LICENSE</a>.</p>
@@ -120,20 +284,31 @@
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details"><a href="#x4js"><span>x4js</span></a>
 <ul>
-<li><a href="#try-x4"><span>Try x4</span></a></li>
+<li><a href="#get-started-in-minutes"><span>Get started in minutes</span></a></li>
+<li><a href="#build-applications-not-infrastructure"><span>Build applications, not infrastructure</span></a></li>
+<li><a href="#a-familiar-way-to-build-software"><span>A familiar way to build software</span></a></li>
 <li><a href="#a-small-mental-model"><span>A small mental model</span></a></li>
-<li><a href="#objects-that-stay-objects"><span>Objects that stay objects</span></a></li>
 <li><a href="#a-complete-ui-toolkit-not-just-primitives"><span>A complete <wbr/>UI toolkit. <wbr/>Not just primitives.</span></a></li>
-<li><a href="#the-difficult-ui-is-not-an-afterthought"><span>The difficult <wbr/>UI is not an afterthought</span></a></li>
+<li>
+<ul>
+<li><a href="#create-your-own-components"><span>Create your own components</span></a></li>
+<li><a href="#styling-and-themes"><span>Styling and themes</span></a></li></ul></li>
 <li><a href="#jsx-when-it-helps-same-runtime"><span>JSX when it helps. <wbr/>Same runtime.</span></a></li>
+<li><a href="#ai-assisted-development-built-in"><span>AI-<wbr/>assisted development, built in</span></a></li>
+<li>
+<ul>
+<li><a href="#claude-code"><span>Claude <wbr/>Code</span></a></li>
+<li><a href="#other-ai-assistants"><span>Other <wbr/>AI assistants</span></a></li></ul></li>
+<li><a href="#web-and-desktop"><span>Web and desktop</span></a></li>
+<li><a href="#fast-feedback-simple-tooling"><span>Fast feedback. <wbr/>Simple tooling.</span></a></li>
 <li><a href="#ship-only-what-you-use"><span>Ship only what you use</span></a></li>
-<li><a href="#fast-feedback-no-ceremony"><span>Fast feedback. <wbr/>No ceremony.</span></a></li>
-<li><a href="#readable-by-humans-predictable-for-machines"><span>Readable by humans. <wbr/>Predictable for machines.</span></a></li>
+<li><a href="#minimal-dependencies"><span>Minimal dependencies</span></a></li>
+<li><a href="#documentation"><span>Documentation</span></a></li>
 <li><a href="#z4js-the-same-idea-server-side"><span>z4js: the same idea, server side</span></a></li>
 <li><a href="#license"><span>License</span></a></li></ul></div></details></div>
 <div class="site-menu">
 <nav id="tsd-sidebar-links" class="tsd-navigation"><a href="https://github.com/rlibre/x4" class="tsd-nav-link">GitHub</a></nav>
-<nav class="tsd-navigation"><a href="modules.html">x4js - v2.3.36</a>
+<nav class="tsd-navigation"><a href="modules.html">x4js - v2.3.37</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>
