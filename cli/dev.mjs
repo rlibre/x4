@@ -23,6 +23,7 @@ import { parseArgs } from "node:util";
 import esbuild from "esbuild";
 import { DEFAULT_CONFIG_FILE, expandEnv, loadConfig, loadEnvFile, resolveConfigFile, resolveTls } from "./config.mjs";
 import { createBuildOptions } from "./build-options.mjs";
+import { freeLoopbackPort, startDevProxy } from "./dev-proxy.mjs";
 import { info, success, failure, warning } from "./log.mjs";
 
 /**
@@ -137,6 +138,7 @@ export async function dev(argv = [], root = process.cwd()) {
 	const watchedConfigFile = resolveConfigFile(root, configArg);
 
 	let context;							// the esbuild context that builds and serves; undefined between two starts
+	let proxy;								// the relay in front of esbuild, with dev.allowedHosts; else undefined
 	let configWatcher;						// the fs watcher of the folder of the config file
 	let stopping = false;					// true once stop() was called
 	let restartTimer;						// the pending reload, while config changes come in
@@ -167,31 +169,62 @@ export async function dev(argv = [], root = process.cwd()) {
 			throw new Error("--port must be between 0 and 65535");
 		}
 
-		// the outdir is served; over https, with the certificate and key of dev.tls
+		// over https, the certificate and key of dev.tls
 		const useHttps = protocolConfig(config, values);
+		let tls;
+		if (useHttps) {
+			tls = resolveTls(config, env);
+		}
+
+		// the outdir is served: by esbuild on host and port, or, with dev.allowedHosts, by esbuild
+		// in http on a port of the loopback, behind the relay that listens on host and port
+		const useProxy = config.dev.allowedHosts.length > 0;
 		const serveOptions = {
-			host,
 			servedir: config.outdir,
 		};
 
-		if (port !== undefined) {
-			serveOptions.port = port;
+		if (useProxy) {
+			serveOptions.host = "127.0.0.1";
+			serveOptions.port = await freeLoopbackPort();
+		}
+		else {
+			serveOptions.host = host;
+			if (port !== undefined) {
+				serveOptions.port = port;
+			}
+
+			if (tls) {
+				Object.assign(serveOptions, tls);
+			}
 		}
 
-		if (useHttps) {
-			Object.assign(serveOptions, resolveTls(config, env));
-		}
-
-		// a new context, kept only once it watches and serves
+		// a new context, kept only once it watches and serves, with its relay if any
 		const next = await esbuild.context(createBuildOptions(config, "dev"));
 		try {
 			await next.watch();
 			const result = await next.serve(serveOptions);
-			context = next;
 
 			// the host asked when esbuild listens on it, else the first one it gives
-			const actualHost = result.hosts.includes(host) ? host : (result.hosts[0] ?? host);
-			const url = serverUrl(actualHost, result.port, useHttps);
+			let actualHost = result.hosts.includes(host) ? host : (result.hosts[0] ?? host);
+			let actualPort = result.port;
+
+			// the relay is the server the page sees
+			if (useProxy) {
+				proxy = await startDevProxy({
+					host,
+					port,
+					tls,
+					allowedHosts: config.dev.allowedHosts,
+					targetPort: result.port,
+				});
+				actualHost = host;
+				actualPort = proxy.port;
+			}
+
+			context = next;
+
+			// what serves, told in the terminal
+			const url = serverUrl(actualHost, actualPort, useHttps);
 			info("mode", "dev");
 			info("config", config.configFile);
 			if (envFile) {
@@ -200,6 +233,9 @@ export async function dev(argv = [], root = process.cwd()) {
 
 			info("outdir", config.outdir);
 			success("server", url);
+			if (useProxy) {
+				info("hosts", config.dev.allowedHosts.join(", "));
+			}
 
 			// --open opens the browser on the first start only, not on a reload
 			if (values.open && !browserOpened) {
@@ -211,6 +247,25 @@ export async function dev(argv = [], root = process.cwd()) {
 			// a context that does not serve is not kept
 			await next.dispose();
 			throw error;
+		}
+	}
+
+	/**
+	 * Closes the relay, if any, then the esbuild context; nothing serves until the next start.
+	 */
+	async function closeServer() {
+		const previousProxy = proxy;
+		const previousContext = context;
+		proxy = undefined;
+		context = undefined;
+
+		// the relay first: its open streams end before esbuild goes
+		if (previousProxy) {
+			await previousProxy.close();
+		}
+
+		if (previousContext) {
+			await previousContext.dispose();
 		}
 	}
 
@@ -235,11 +290,7 @@ export async function dev(argv = [], root = process.cwd()) {
 		}
 
 		// the running server stops first: the new one may take the same port
-		const previous = context;
-		context = undefined;
-		if (previous) {
-			await previous.dispose();
-		}
+		await closeServer();
 
 		// then starts again; a failure is only reported
 		try {
@@ -289,7 +340,7 @@ export async function dev(argv = [], root = process.cwd()) {
 		clearTimeout(restartTimer);
 		configWatcher?.close();
 		await restartChain.catch(() => {});
-		await context?.dispose();
+		await closeServer();
 	}
 
 	// Ctrl+C or a kill closes the server before the process ends

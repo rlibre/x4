@@ -3,6 +3,18 @@
 What changes in x4js, the library and its command line. The newest first.
 A version gets its date when it is published.
 
+## 2.3.36
+
+### Command line
+
+- `dev.allowedHosts`: host names the dev server accepts besides `localhost` and the IP addresses. esbuild refuses a request whose `Host` is another name, against DNS rebinding (`403 - Forbidden: The host "wails.localhost" is not allowed`); a webview that loads the page under its own name, as Wails 3 on Windows (`http://wails.localhost`), needs it. Exact names under `.localhost` only: no wildcard, no port, no other domain. With a list, `x4js dev` puts a relay in front of esbuild, which checks the `Host` and serves `https` itself; without one, nothing changes. A page under a name of `.localhost` opens its live-reload stream on `localhost`, at the port of the page: Wails on Windows keeps each answer until it ends, and that stream never ends.
+
+```json
+"dev": { "port": 9000, "allowedHosts": [ "wails.localhost" ] }
+```
+
+- The type checks of the command line (`x4.config.json`, `templates.json`) go through `cli/tools.mjs` (`isString`, `isNumber`, `isBoolean`, `isArray`, `isStringArray`, `isPlainObject`): no change of behaviour.
+
 ## 2.3.34 (2026-12-02)
 
 ### Package

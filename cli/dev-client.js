@@ -18,7 +18,14 @@
 
 import copyState from "x4:copy-state";
 
-const events = new EventSource("/esbuild");	// the live-reload events of the esbuild server
+// a page under a name of .localhost is served through a webview that relays it (Wails on
+// Windows): such a relay holds each answer until its end, and an event stream never ends.
+// A name under .localhost is the machine itself: the stream is opened on localhost, at the
+// port of the page
+const isRelayed = location.hostname.endsWith(".localhost");
+const streamUrl = isRelayed ? `${location.protocol}//localhost:${location.port}/esbuild` : "/esbuild";
+
+const events = new EventSource(streamUrl);	// the live-reload events of the esbuild server
 
 // Keep the copy-state module in the bundle so changes to copied files also
 // produce a changed JS output and therefore a live-reload event.

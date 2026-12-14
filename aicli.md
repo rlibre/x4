@@ -78,7 +78,7 @@ Builds the application, serves the output folder and rebuilds on every change.
 | `--config <file>` | Config file to use. Default: `x4.config.json`. |
 | `--env <file>` | File of variables for `$NAME` in the config (see below). |
 | `--host <host>` | Address to listen on. Default: `127.0.0.1`. |
-| `--port <port>` | Port to listen on. Default: the first free port from 8000. |
+| `--port <port>` | Port to listen on. Default: the first free port from 8000 to 8009, else one the system gives. |
 | `--http`, `--https` | Force the protocol, whatever the config says. |
 | `--open` | Open the browser once the server is ready. |
 
@@ -128,7 +128,7 @@ The file sits at the root of the project. Every key is optional; without the fil
 | `copy` | `[]` | Files or folders copied to the output after each successful build. `to` is relative to `outdir`. |
 | `external` | `[]` | Module names left out of the bundle. |
 | `define` | `{}` | Constants replaced at build time. Values are JavaScript expressions written as strings, for example `"\"prod\""`. |
-| `dev` | | Dev server settings: `host`, `port`, `https`, `tls`. |
+| `dev` | | Dev server settings: `host`, `port`, `https`, `tls`, `allowedHosts`. |
 | `esbuild` | `{}` | Native esbuild options, applied last. They override everything above. |
 
 Relative paths are resolved from the project root. Paths and `define` values accept environment variables, written `$NAME` or `${NAME}`; an undefined variable is an error.
@@ -212,6 +212,27 @@ The command does not generate an HTML page. Write `src/index.html` and copy it w
 }
 ```
 
+### Other host names in dev
+
+The dev server answers only to `localhost` and to IP addresses, in the `Host` header of the request. Any other name gets `403 - Forbidden: The host "…" is not allowed`: a page of another site, its name pointed at your machine (DNS rebinding), cannot read the server.
+
+A webview that loads the page under its own name and relays it to the dev server, as Wails 3 on Windows (`http://wails.localhost`), needs that name listed:
+
+```json
+{
+	"dev": {
+		"port": 9000,
+		"allowedHosts": [ "wails.localhost" ]
+	}
+}
+```
+
+- Exact names only: no `*`, no port. Case does not matter.
+- Names under `.localhost` only: browsers send them to the machine itself. Any other name is resolved by DNS, which would let another site in again; the config is refused.
+- `localhost` and IP addresses are always accepted: do not list them.
+- With a list, `x4js dev` puts a small server in front of esbuild: it checks the `Host`, then passes the request on, live reload included. `host`, `port` and `https` keep their meaning; esbuild itself listens on another port, on `127.0.0.1` only.
+- A page under a name of `.localhost` opens its live-reload stream on `localhost` directly, at the port of the page: a webview that relays the page (Wails on Windows) keeps each answer until it ends, and that stream never ends. The page must therefore have the port of the dev server, as Wails gives it.
+
 ## What the build handles
 
 | Import | Result |
@@ -246,5 +267,6 @@ declare const VERSION_ID: number;
 | `Config file not found` | The file given to `--config` does not exist. Without `--config`, a missing `x4.config.json` is not an error. |
 | `Environment variable '…' is not defined` | A path or a `define` value in the config uses `$NAME` and the variable is not set, in the environment or in the file given to `--env`. |
 | `Env file not found` | The file given to `--env` does not exist. |
+| `403 - Forbidden: The host "…" is not allowed` | The page is loaded under a name the dev server does not accept (a webview such as Wails 3 on Windows). Add the name to `dev.allowedHosts`. |
 | `LESS support requires the "less" package` | A `.less` file is imported and `less` is not installed in the project. |
 | No colors in the terminal, or unwanted ones | Set `FORCE_COLOR=1` to force them, `NO_COLOR=1` to remove them. |

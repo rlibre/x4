@@ -19,6 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
+import { isArray, isBoolean, isPlainObject, isString, isStringArray } from "./tools.mjs";
 
 export const DEFAULT_CONFIG_FILE = "x4.config.json";	// the config file read when none is given
 
@@ -32,8 +33,12 @@ const DEFAULTS = Object.freeze({
 	dev: {
 		host: "127.0.0.1",
 		https: false,
+		allowedHosts: [],
 	},
 });
+
+// a host name: labels of letters, digits and "-", separated by dots; no "*", port or scheme
+const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
 
 /**
  * Replaces each $NAME and ${NAME} of a string by the value of that variable of env.
@@ -42,7 +47,7 @@ const DEFAULTS = Object.freeze({
  * @param {(text: string) => string} escape - applied to each value before it is inserted
  */
 export function expandEnv(value, env = process.env, escape = (text) => text) {
-	if (typeof value !== "string") {
+	if (!isString(value)) {
 		return value;
 	}
 
@@ -144,12 +149,13 @@ function readJson(filename) {
  * a path inside outdir. Throws on the first wrong entry.
  */
 function validateCopy(copy, env) {
-	if (!Array.isArray(copy)) {
+	if (!isArray(copy)) {
 		throw new Error("copy must be an array");
 	}
 
 	for (const item of copy) {
-		if (!item || typeof item !== "object" || typeof item.from !== "string" || typeof item.to !== "string") {
+		const isEntry = isPlainObject(item) && isString(item.from) && isString(item.to);
+		if (!isEntry) {
 			throw new Error("Each copy entry must contain string 'from' and 'to' fields");
 		}
 
@@ -164,6 +170,31 @@ function validateCopy(copy, env) {
 		const normalized = path.normalize(to);
 		if (normalized === ".." || normalized.startsWith(`..${path.sep}`)) {
 			throw new Error(`copy destination escapes outdir: '${item.to}'`);
+		}
+	}
+}
+
+/**
+ * Checks dev.allowedHosts: an array of exact host names, each under ".localhost".
+ * Throws on the first wrong entry.
+ */
+function validateAllowedHosts(allowedHosts) {
+	if (!isArray(allowedHosts)) {
+		throw new Error("dev.allowedHosts must be an array of host names");
+	}
+
+	for (const name of allowedHosts) {
+		// exact names only: a wildcard, a port, a scheme or an IPv6 address is not one
+		const isHostName = isString(name) && HOST_NAME.test(name);
+		if (!isHostName) {
+			throw new Error(`dev.allowedHosts: ${JSON.stringify(name)} is not a host name (exact names only, no wildcard or port)`);
+		}
+
+		// browsers send a name under .localhost to the machine itself; any other name is
+		// resolved by DNS, which lets a page of another site reach the server (DNS rebinding)
+		const isUnderLocalhost = name.toLowerCase().endsWith(".localhost");
+		if (!isUnderLocalhost) {
+			throw new Error(`dev.allowedHosts: "${name}" must be a name under ".localhost" (localhost and IP addresses are always allowed; other names are resolved by DNS and open the server to DNS rebinding)`);
 		}
 	}
 }
@@ -188,13 +219,13 @@ export function loadConfig(root = process.cwd(), configFile = DEFAULT_CONFIG_FIL
 		throw new Error(`Config file not found: ${filename}`);
 	}
 
-	if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+	if (!isPlainObject(cfg)) {
 		throw new Error("x4 config must be an object");
 	}
 
 	// the build part: each value, or its default, checked
 	const entryPoints = cfg.entryPoints ?? DEFAULTS.entryPoints;
-	if (!Array.isArray(entryPoints) || !entryPoints.length || entryPoints.some((entry) => typeof entry !== "string")) {
+	if (!isStringArray(entryPoints) || !entryPoints.length) {
 		throw new Error("entryPoints must be a non-empty array of strings");
 	}
 
@@ -202,27 +233,27 @@ export function loadConfig(root = process.cwd(), configFile = DEFAULT_CONFIG_FIL
 	validateCopy(copy, env);
 
 	const external = cfg.external ?? DEFAULTS.external;
-	if (!Array.isArray(external) || external.some((entry) => typeof entry !== "string")) {
+	if (!isStringArray(external)) {
 		throw new Error("external must be an array of strings");
 	}
 
 	const define = cfg.define ?? DEFAULTS.define;
-	if (!define || typeof define !== "object" || Array.isArray(define)) {
+	if (!isPlainObject(define)) {
 		throw new Error("define must be an object");
 	}
 
-	if (Object.values(define).some((value) => typeof value !== "string")) {
+	if (!isStringArray(Object.values(define))) {
 		throw new Error("define values must be strings containing esbuild define expressions");
 	}
 
 	// the dev server part; its port stays undefined when not given, tls is checked only when present
 	const devCfg = cfg.dev ?? {};
-	if (!devCfg || typeof devCfg !== "object" || Array.isArray(devCfg)) {
+	if (!isPlainObject(devCfg)) {
 		throw new Error("dev must be an object");
 	}
 
 	const host = devCfg.host ?? DEFAULTS.dev.host;
-	if (typeof host !== "string" || !host) {
+	if (!isString(host) || !host) {
 		throw new Error("dev.host must be a non-empty string");
 	}
 
@@ -232,23 +263,28 @@ export function loadConfig(root = process.cwd(), configFile = DEFAULT_CONFIG_FIL
 	}
 
 	const https = devCfg.https ?? DEFAULTS.dev.https;
-	if (typeof https !== "boolean") {
+	if (!isBoolean(https)) {
 		throw new Error("dev.https must be a boolean");
 	}
 
 	if (devCfg.tls !== undefined) {
-		if (!devCfg.tls || typeof devCfg.tls !== "object" || Array.isArray(devCfg.tls)) {
+		if (!isPlainObject(devCfg.tls)) {
 			throw new Error("dev.tls must be an object");
 		}
 
-		if (typeof devCfg.tls.cert !== "string" || typeof devCfg.tls.key !== "string") {
+		if (!isString(devCfg.tls.cert) || !isString(devCfg.tls.key)) {
 			throw new Error("dev.tls requires string 'cert' and 'key' fields");
 		}
 	}
 
+	// the Host header compares without case: the names are kept in lowercase
+	const allowedHosts = devCfg.allowedHosts ?? DEFAULTS.dev.allowedHosts;
+	validateAllowedHosts(allowedHosts);
+	const normalizedHosts = allowedHosts.map((name) => name.toLowerCase());
+
 	// the output folder, never a filesystem root
 	const outdirRaw = cfg.outdir ?? DEFAULTS.outdir;
-	if (typeof outdirRaw !== "string") {
+	if (!isString(outdirRaw)) {
 		throw new Error("outdir must be a string");
 	}
 
@@ -266,7 +302,7 @@ export function loadConfig(root = process.cwd(), configFile = DEFAULT_CONFIG_FIL
 	// raw esbuild options, taken as they are
 	let esbuildOptions = {};
 	if (cfg.esbuild !== undefined) {
-		if (!cfg.esbuild || typeof cfg.esbuild !== "object" || Array.isArray(cfg.esbuild)) {
+		if (!isPlainObject(cfg.esbuild)) {
 			throw new Error("esbuild must be an object");
 		}
 
@@ -292,6 +328,7 @@ export function loadConfig(root = process.cwd(), configFile = DEFAULT_CONFIG_FIL
 			port,
 			https,
 			tls: devCfg.tls ? { ...devCfg.tls } : undefined,
+			allowedHosts: normalizedHosts,
 		},
 		esbuild: esbuildOptions,
 	};

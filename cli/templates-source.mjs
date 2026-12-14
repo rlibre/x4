@@ -16,6 +16,8 @@
 
 // The templates of x4js create: listed and downloaded from the repository rlibre/x4-templates.
 
+import { isArray, isPlainObject, isString } from "./tools.mjs";
+
 const OWNER = "rlibre";			// the GitHub account of the repository
 const REPO = "x4-templates";	// the repository of the templates
 const REF = "main";				// the branch read
@@ -58,12 +60,12 @@ export async function fetchTemplates(version = "unknown") {
 	const manifest = await response.json();
 
 	// an object of names, each with a text
-	if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+	if (!isPlainObject(manifest)) {
 		throw new Error("Invalid templates.json");
 	}
 
 	for (const [name, description] of Object.entries(manifest)) {
-		if (!name || typeof description !== "string") {
+		if (!name || !isString(description)) {
 			throw new Error("Invalid templates.json entry");
 		}
 	}
@@ -85,7 +87,7 @@ export async function fetchTemplateFiles(name, version = "unknown") {
 	const response = await checkedFetch(treeUrl, { headers: headers(version) });
 	const tree = await response.json();
 
-	if (!Array.isArray(tree.tree)) {
+	if (!isArray(tree.tree)) {
 		throw new Error("Invalid template repository tree");
 	}
 
