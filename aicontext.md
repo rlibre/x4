@@ -2057,7 +2057,7 @@ class SvgBuilder extends SvgGroup {
   // style: fill, no_fill, stroke, strokeWidth, strokeCap, strokeOpacity, setStyle, addClass, clip, addClip
   // gradients: linear_gradient, addPattern
 }
-// Items: SvgGroup, SvgPath (moveTo/lineTo/curveTo/arc/closePath), SvgText (font/fontSize/textAlign),
+// Items: SvgGroup, SvgPath (moveTo/lineTo/curveTo/quadraticCurveTo/arc/closePath), SvgText (font/fontSize/textAlign),
 //        SvgShape, SvgIcon, SvgGradient (addStop)
 // arc(x, y, r, start, end, clockwise?): angles in degrees, 0 is the top, 90 the right; it starts a new subpath;
 //   0 to 360: the whole circle; clockwise false: drawn the other way (0 to 90: three quarters)

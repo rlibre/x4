@@ -3,6 +3,16 @@
 What changes in x4js, the library and its command line. The newest first.
 A version gets its date when it is published.
 
+## 2.3.37
+
+### SVG
+
+- `SvgPath.quadraticCurveTo( cpx, cpy, x, y )`: a quadratic Bézier curve (SVG `Q`), as `quadraticCurveTo` of the canvas.
+
+```ts
+path.moveTo( 0, 50 ).quadraticCurveTo( 50, 0, 100, 50 );
+```
+
 ## 2.3.36 (2026-12-14)
 
 ### Command line

@@ -468,6 +468,22 @@ export class SvgPath extends SvgItem {
 	}
 
 	/**
+	 * Draws a quadratic Bézier curve from the current point to `(x, y)`,
+	 * with `(cpx, cpy)` as its control point.
+	 *
+	 * @param cpx - The x-coordinate of the control point.
+	 * @param cpy - The y-coordinate of the control point.
+	 * @param x - The x-coordinate of the end point of the curve.
+	 * @param y - The y-coordinate of the end point of the curve.
+	 *
+	 * @returns this
+	 */
+	quadraticCurveTo( cpx: number, cpy: number, x: number, y: number ): this {
+		this.#path += clean`Q${cpx},${cpy} ${x},${y}`;
+		return this.#update( );
+	}
+
+	/**
 	 * Closes the current subpath by drawing a straight line from the current position
 	 * to the initial point of the current subpath.
 	 * @returns The current `SvgPath` instance for chaining.
