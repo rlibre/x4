@@ -3,7 +3,7 @@
 What changes in x4js, the library and its command line. The newest first.
 A version gets its date when it is published.
 
-## 2.3.37
+## 2.3.37 (2026-12-14)
 
 ### SVG
 
