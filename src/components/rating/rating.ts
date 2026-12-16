@@ -58,8 +58,10 @@ export class Rating extends HBox<RatingProps,RatingEventMap> {
 	constructor( props: RatingProps ) {
 		super( props );
 
-		// this.props: a copy of props (Box adds its tag)
-		this.props.steps = this.props.steps ?? 5;
+		// this.props: a copy of props (Box adds its tag); the steps first, the value fits in them
+		this.props.steps = Rating.#stepsOf( this.props.steps );
+		this.props.value = this.#fit( this.props.value );
+		this.mapPropEvents( props, "change" );
 
 		// the name is on the rating: a Form finds it, and reads its value as a number (queryInterface)
 		if( props.name ) {
@@ -95,19 +97,46 @@ export class Rating extends HBox<RatingProps,RatingEventMap> {
 	}
 
 	/**
-	 * Lights the first v stars; no event.
+	 * Lights the first v stars, v rounded and kept from 0 to the steps; no event.
 	 */
 	setValue( v: number ) {
-		this.props.value = v;
-		this.#els.forEach( ( c, i ) => c.setClass( 'checked', i < v ) );
+		const value = this.#fit( v );
+		this.props.value = value;
+		this.#els.forEach( ( c, i ) => c.setClass( 'checked', i < value ) );
 	}
 
 	/**
-	 * Sets the count of stars; the value is kept.
+	 * Sets the count of stars (rounded, at least 1); the value is kept, at most the new count.
 	 */
 	setSteps( n: number ) {
-		this.props.steps = n;
+		this.props.steps = Rating.#stepsOf( n );
+		this.props.value = this.#fit( this.props.value );
 		this.#update( );
+	}
+
+	/**
+	 * A value shown as it is: a whole count of stars, from 0 to the steps; NaN gives 0.
+	 */
+	#fit( v: number ) {
+		const whole = Math.round( v ?? 0 );
+		if( Number.isNaN( whole ) ) {
+			return 0;
+		}
+
+		return Math.min( Math.max( whole, 0 ), this.props.steps );
+	}
+
+	/**
+	 * A count of stars that can be drawn: a whole number, at least 1; 5 when n is not a finite
+	 * number.
+	 */
+	static #stepsOf( n: number ) {
+		const whole = Math.round( n ?? 5 );
+		if( !Number.isFinite( whole ) ) {
+			return 5;
+		}
+
+		return Math.max( whole, 1 );
 	}
 
 	/**

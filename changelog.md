@@ -5,6 +5,31 @@ A version gets its date when it is published.
 
 ## 2.3.38
 
+### Component
+
+- `setAttribute( name, false )`, and so `setAttributes`, `attrs` and `setAria`: `false` takes off a boolean attribute (`disabled`, `required`...) and writes `"false"` for the attributes whose value is the word `"true"` or `"false"`: `draggable`, `spellcheck`, `contenteditable` and every `aria-*` (taken off, they would get their default). An `Image` is not draggable by default, an `Input` with `spellcheck: false` is not checked. `null` or `undefined` takes off any attribute: an application that wants `aria-hidden` absent passes `null`.
+
+```ts
+new Component( { attrs: { contenteditable: false, "aria-expanded": false } } );	// contenteditable="false" aria-expanded="false"
+```
+
+### Button
+
+- `autorepeat`: a press is the main button of the pointer, Enter or Space, with the same clicks: held, a first click after 500 ms then one per interval (`ev.repeat` from 1); released before, one click. A press cancelled by the browser (`pointercancel`, the capture lost) or by the focus lost ends without a click; a button disabled or removed while held stops. The secondary buttons of the mouse do not click; the repeats of a key held are not presses; `click( )` clicks once. An application that clicked such a button from the keyboard or by `click( )` gets its clicks.
+
+```ts
+new Button( { label: "+", autorepeat: 100, click: ( ev ) => counter.add( 1 ) } );
+```
+
+### Rating
+
+- The `change` given in its props is called at each click. An application that also listens with `on( "change" )` gets two calls: keep one of them.
+- Its value is what it shows: a whole count of stars from 0 to `steps`, rounded and kept in it by the props, `setValue` and a Form (42 gives `steps`, 2.5 gives 3, a text that is not a number 0); `setSteps` keeps the value at most the new count. `steps` is rounded, at least 1, 5 when it is not finite. An application that writes 42 or 2.5 reads what is shown.
+
+```ts
+new Rating( { name: "note", value: 1, change: ( ev ) => console.log( ev.value ) } );
+```
+
 ### Tests
 
 - The tests of x4 are in the repository, in `tests/`: Playwright on a page of their own built from `src/`, run by the test runner of Node (`node:test`), written in TypeScript (`specs/*.test.ts`). Each test builds its own components from `window.x4`; a test that leaves an error or an unread `console.error` in the page fails. About 480 tests, written again from the old local tests. Not in the npm package.

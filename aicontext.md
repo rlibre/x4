@@ -184,7 +184,8 @@ class Badge extends Label { }                                  // classes: badge
 
 ```ts
 setAttributes(attrs: Record<string, string|number|boolean>): this
-setAttribute(name: string, value: string|number|boolean): void  // null/undefined/false → removeAttribute
+setAttribute(name: string, value: string|number|boolean): void  // null/undefined → removeAttribute; false → removeAttribute (boolean
+                                                                // attributes), but "false" for draggable, spellcheck, contenteditable, aria-*
 getAttribute(name: string): string
 getData(name: string): string          // reads data-<name>
 getIntData(name: string): number
@@ -704,8 +705,8 @@ interface RatingProps extends ComponentProps {
   change?: EventCallback<EvChange>
 }
 class Rating extends HBox {
-  getValue(): number; setValue(v: number): void
-  setSteps(n: number): void; setShape(icon: string): void
+  getValue(): number; setValue(v: number): void     // the value rounded and kept from 0 to steps (42 gives steps, NaN gives 0), the props as setValue
+  setSteps(n: number): void; setShape(icon: string): void   // steps rounded, at least 1, 5 when not finite; the value kept, at most the new count
 }
 ```
 
@@ -1336,7 +1337,9 @@ interface ButtonProps extends ComponentProps {
   label?: string | UnsafeHtml
   icon?: string
   tabindex?: number | boolean              // false or absent: no tabindex attribute (a button stays in the tab order)
-  autorepeat?: number | boolean            // true=200ms; number=interval (first fire after 500ms)
+  autorepeat?: number | boolean            // true=200ms; number=interval. A press (main pointer button, Enter, Space): held, a click
+                                           // after 500ms then one per interval (ev.repeat from 1); released before, one click.
+                                           // Cancelled, the focus lost, disabled or removed: no more click. No menu
   click?: EventCallback<EvClick>
   menu?: MenuElement[] | (() => MenuElement[])   // a click opens this Menu under the button, in place of the click event;
                                            // a function is called at each click; the button gets the class "with-menu"

@@ -56,8 +56,11 @@ export interface ButtonProps extends ComponentProps {
 	 * - `true` uses default 200ms repeat interval
 	 * - `number` specifies custom repeat interval in milliseconds
 	 *
-	 * Held down, a first click comes after 500ms, then one at each interval. A press released
-	 * before 500ms clicks once, at the release. Such a button opens no menu.
+	 * A press is the main button of the pointer, Enter or Space. Held down, a first click comes
+	 * after 500ms, then one at each interval (`repeat` counting from 1). A press released before
+	 * 500ms clicks once, at the release. A press cancelled (pointercancel, the capture or the
+	 * focus lost) clicks no more; a button disabled while held stops. `click( )` clicks once.
+	 * Such a button opens no menu.
 	 */
 	autorepeat?: number | boolean;
 
@@ -112,7 +115,8 @@ export class Button extends Component<ButtonProps,ButtonEvents> {
 	static classPrefix = "x4";
 
 	#text: Component;		// the label, after the icon
-	#held = false;			// the button held clicked by itself (500ms): its release clicks no more
+	#pressing = false;		// autorepeat: a press of the pointer or of a key is going on
+	#held = false;			// autorepeat: the press clicked by itself (500ms): its release clicks no more
 
 	/**
 	 * Create a new Button.
@@ -136,16 +140,20 @@ export class Button extends Component<ButtonProps,ButtonEvents> {
 
 		this.mapPropEvents( props, 'click' );
 
-		// an autorepeat button clicks from the pointer, the others from the DOM click
-		if( props.autorepeat ) {
-			this.addDOMEvent('pointerdown', (e) => this._on_mouse(e) );
-			this.addDOMEvent('pointerup', (e) => this._on_mouse(e) );
-		}
-		else {
-			this.addDOMEvent('click', (e) => this._on_click(e));
-		}
+		// a click of the DOM: the pointer, Enter, Space, click( )
+		this.addDOMEvent( 'click', ( e ) => this._on_click( e ) );
+		this.addDOMEvent( 'keydown', ( e ) => this._on_keydown( e ) );
 
-		this.addDOMEvent('keydown', (e) => this._on_keydown(e) );
+		// an autorepeat button clicks by its presses, of the pointer or of a key, until they end,
+		// however they end
+		if( props.autorepeat ) {
+			this.addDOMEvent( 'pointerdown', ( e ) => this._on_mouse( e ) );
+			this.addDOMEvent( 'pointerup', ( e ) => this._on_mouse( e ) );
+			this.addDOMEvent( 'pointercancel', ( e ) => this._on_mouse( e ) );
+			this.addDOMEvent( 'lostpointercapture', ( e ) => this._on_mouse( e ) );
+			this.addDOMEvent( 'keyup', ( e ) => this.#on_keyup( e ) );
+			this.addDOMEvent( 'blur', ( ) => this.#endPress( false ) );
+		}
 
 		// the icon, then the label
 		this.setContent( [
@@ -166,69 +174,115 @@ export class Button extends Component<ButtonProps,ButtonEvents> {
 	}
 
 	/**
-	 * A DOM click: opens the menu under the button when there is one, else fires `click`.
+	 * A DOM click: opens the menu under the button when there is one, else fires `click`. On an
+	 * autorepeat button, the click of a pointer is its press's: only click( ) is taken here.
 	 * @internal
 	 */
 	protected _on_click( ev: MouseEvent ) {
 
+		// the click stops here
+		ev.preventDefault( );
+		ev.stopPropagation( );
+
+		// detail: the count of clicks of a pointer, 0 for click( )
+		const clickOfPress = this.props.autorepeat && ev.detail > 0;
+		if( clickOfPress ) {
+			return;
+		}
+
 		// the menu, its items asked now when given by a function, left-aligned under the button
-		if (this.props.menu) {
+		if( this.props.menu && !this.props.autorepeat ) {
 			let menu = new Menu({
 				items: isFunction(this.props.menu) ? this.props.menu() : this.props.menu
 			});
-		
+
 			let rc = this.getBoundingRect();
 			menu.displayNear(rc, 'top-left', 'bottom-left' );
 		}
 		else {
 			this.fire('click', {} );
 		}
-
-		// the click stops here
-		ev.preventDefault();
-		ev.stopPropagation();
 	}
 
 	/**
-	 * Pointer down or up on an autorepeat button: held, it fires `click` after 500ms, then at
-	 * each interval with `repeat` counting; the release stops the repeat. A press released
-	 * before 500ms fires `click` at the release.
+	 * The pointer on an autorepeat button: its main button down starts a press, captured; up
+	 * ends it; cancelled or the capture lost ends it without a click.
 	 * @internal
 	 */
 	protected _on_mouse( e: PointerEvent ) {
 
-		// down: the pointer is captured, a first click after 500ms, then one per interval
+		// down, the main button only
 		if( e.type=='pointerdown' ) {
-			this.dom.setPointerCapture( e.pointerId );
-			this.#held = false;
-
-			// the interval, in ms
-			const rt = this.props.autorepeat===true ? 200 : this.props.autorepeat as number;
-
-			this.setTimeout( 'repeat', 500, ( ) => {
-				this.#held = true;
-				this.fire( "click", {} );
-
-				let count = 0;
-				this.setInterval( 'repeat', rt, ( ) => {
-					count++;
-					this.fire( "click", {repeat:count} );
-				})
-			} );
-		}
-		// up: the timer of either step stops (same name); a short press clicks now
-		else {
-			this.clearTimeout( 'repeat' );
-
-			if( !this.#held ) {
-				this.fire("click", {} );
+			if( e.button!==0 ) {
+				return;
 			}
+
+			this.dom.setPointerCapture( e.pointerId );
+			this.#startPress( );
+		}
+		else if( e.type=='pointerup' ) {
+			this.#endPress( true );
+		}
+		else {
+			this.#endPress( false );
 		}
 	}
 
 	/**
-	 * Activate the button as if it was clicked by a user: a DOM click, so an autorepeat button
-	 * fires nothing.
+	 * Starts a press of an autorepeat button: a first click after 500ms, then one per interval,
+	 * `repeat` counting from 1.
+	 */
+	#startPress( ) {
+		this.#pressing = true;
+		this.#held = false;
+
+		// the interval, in ms
+		const rt = this.props.autorepeat===true ? 200 : this.props.autorepeat as number;
+
+		this.setTimeout( 'repeat', 500, ( ) => {
+			this.#held = true;
+			this.#pressClick( 0 );
+
+			let count = 0;
+			this.setInterval( 'repeat', rt, ( ) => {
+				count++;
+				this.#pressClick( count );
+			} );
+		} );
+	}
+
+	/**
+	 * A click of a held press; a button disabled meanwhile stops there.
+	 */
+	#pressClick( count: number ) {
+		if( this.isDisabled( ) ) {
+			this.clearTimeout( 'repeat' );
+			return;
+		}
+
+		this.fire( "click", count ? { repeat: count } : {} );
+	}
+
+	/**
+	 * Ends the press going on, if any: the timer of either step stops (same name). Released
+	 * before it clicked by itself, it clicks once; cancelled, never.
+	 */
+	#endPress( released: boolean ) {
+		if( !this.#pressing ) {
+			return;
+		}
+
+		this.#pressing = false;
+		this.clearTimeout( 'repeat' );
+
+		const shortPress = released && !this.#held;
+		if( shortPress ) {
+			this.fire( "click", {} );
+		}
+	}
+
+	/**
+	 * Activate the button as if it was clicked by a user: a DOM click, once, autorepeat or not.
 	 *
 	 * @example
 	 * button.click();
@@ -238,13 +292,40 @@ export class Button extends Component<ButtonProps,ButtonEvents> {
 	}
 
 	/**
-	 * Enter clicks the button once; its default action is prevented.
+	 * Enter clicks the button once, its default action prevented. On an autorepeat button, Enter
+	 * and Space start a press; the repeats of the key held are not presses.
 	 * @internal
 	 */
 	protected _on_keydown( e: KeyboardEvent ) {
+		const pressKey = e.key=='Enter' || e.key==' ';
+
+		if( this.props.autorepeat ) {
+			if( pressKey ) {
+				e.preventDefault( );
+
+				if( !e.repeat ) {
+					this.#startPress( );
+				}
+			}
+
+			return;
+		}
+
 		if( e.key=='Enter' ) {
 			this.click( );
 			e.preventDefault( );
+		}
+	}
+
+	/**
+	 * Enter or Space released on an autorepeat button: ends the press; the click that the
+	 * browser gives to Space at its release is prevented, the press gives its own.
+	 */
+	#on_keyup( e: KeyboardEvent ) {
+		const pressKey = e.key=='Enter' || e.key==' ';
+		if( pressKey ) {
+			e.preventDefault( );
+			this.#endPress( true );
 		}
 	}
 

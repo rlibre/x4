@@ -423,12 +423,23 @@ export class Component<P extends ComponentProps = ComponentProps, E extends Comp
 
 	/**
 	 * Sets a single HTML attribute on the component's DOM element.
-	 * If `value` is `null`, `undefined`, or `false`, the attribute will be removed.
+	 * `null` or `undefined` removes the attribute. `false` removes it too (a boolean attribute:
+	 * disabled, required...), except for the attributes whose value is the word "true" or
+	 * "false": draggable, spellcheck, contenteditable and every aria-*, which get "false".
 	 * @param name - The name of the attribute.
 	 * @param value - The value of the attribute; `true` is written "true".
 	 */
 	setAttribute( name: string, value: string | number | boolean ) {
-		if( value===null || value===undefined || value===false ) {
+		// the attributes whose value is the word "true" or "false", as every aria-*: taken off,
+		// they would get their default, not false
+		const lower = name.toLowerCase( );
+		const takesFalse = lower=="draggable" || lower=="spellcheck" || lower=="contenteditable" || lower.startsWith( "aria-" );
+
+		// false: the word for these attributes, the absence for the others (boolean attributes)
+		if( value===false && takesFalse ) {
+			this.dom.setAttribute( name, "false" );
+		}
+		else if( value===null || value===undefined || value===false ) {
 			this.dom.removeAttribute( name );
 		}
 		else {

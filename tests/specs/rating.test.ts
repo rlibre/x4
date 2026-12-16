@@ -15,7 +15,8 @@
  **/
 
 /**
- * Rating: a click on a star, its value, and in a Form.
+ * Rating: a click on a star, its value, and in a Form; a value always a whole count from 0 to
+ * the steps, the steps at least 1.
  * The form holds #rating (name "note", value 1, steps not given: 5), whose events "change" are
  * kept. The tests follow each other on the same rating; the last one mounts its own.
  */
@@ -125,8 +126,76 @@ test( "form.setValues lights the stars, getValues gives a number", async ( ) => 
 	assert.deepEqual( form, { lit: 2, note: 2 } );
 } );
 
+/**
+ * Calls setValue( v ) on the rating of the form: its state after.
+ */
+async function afterSetValue( v: number ) {
+	await tp.page.evaluate( ( value ) => {
+		window.ratingTest.rating.setValue( value );
+	}, v );
+
+	return readRating( );
+}
+
+/**
+ * Calls setSteps( n ) on the rating of the form: its state after.
+ */
+async function afterSetSteps( n: number ) {
+	await tp.page.evaluate( ( steps ) => {
+		window.ratingTest.rating.setSteps( steps );
+	}, n );
+
+	return readRating( );
+}
+
+test( "setValue: the value kept from 0 to the steps, rounded, the stars lit by it, no event", async ( ) => {
+	// the rating has 7 stars since setSteps( 7 )
+	assert.deepEqual( await afterSetValue( 42 ), { value: 7, stars: 7, lit: 7, changes: [ ] } );
+	assert.deepEqual( await afterSetValue( 2.5 ), { value: 3, stars: 7, lit: 3, changes: [ ] } );
+	assert.deepEqual( await afterSetValue( -1 ), { value: 0, stars: 7, lit: 0, changes: [ ] } );
+	assert.deepEqual( await afterSetValue( NaN ), { value: 0, stars: 7, lit: 0, changes: [ ] } );
+} );
+
+test( "a form that sets a text which is not a number: 0", async ( ) => {
+	const note = await tp.page.evaluate( ( ) => {
+		const form = window.ratingTest.form;
+		form.setValues( { note: "abc" } );
+		return form.getValues( ).note;
+	} );
+
+	assert.equal( note, 0 );
+} );
+
+test( "setSteps under the value: the value at most the new count", async ( ) => {
+	await afterSetValue( 5 );
+	assert.deepEqual( await afterSetSteps( 3 ), { value: 3, stars: 3, lit: 3, changes: [ ] } );
+} );
+
+test( "setSteps: rounded, at least 1, 5 for a count that is not finite", async ( ) => {
+	assert.equal( ( await afterSetSteps( 2.6 ) ).stars, 3 );
+	assert.equal( ( await afterSetSteps( 0 ) ).stars, 1 );
+	assert.equal( ( await afterSetSteps( Infinity ) ).stars, 5 );
+	assert.equal( ( await afterSetSteps( NaN ) ).stars, 5 );
+} );
+
+test( "the props: a value out of the steps and steps not finite fit as setValue and setSteps do", async ( ) => {
+	const built = await tp.page.evaluate( ( ) => {
+		const { Rating } = window.x4;
+		const above = new Rating( { steps: 3, value: 42 } );
+		const endless = new Rating( { steps: Infinity, value: 2 } );
+
+		return {
+			above: above.getValue( ),
+			endlessStars: endless.dom.querySelectorAll( ".item" ).length,
+			endlessValue: endless.getValue( ),
+		};
+	} );
+
+	assert.deepEqual( built, { above: 3, endlessStars: 5, endlessValue: 2 } );
+} );
+
 // mounts a rating of its own, in place of the form: comes last
-test( "the change given in its props is called by a click", { todo: "Rating does not map props.change (no mapPropEvents), seen on 2026-12-16" }, async ( ) => {
+test( "the change given in its props is called by a click", async ( ) => {
 	await tp.page.evaluate( ( ) => {
 		const { Rating } = window.x4;
 		const changes = window.ratingTest.changes;
