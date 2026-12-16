@@ -3,8 +3,10 @@ yarn.lock
 package-lock.json
 docs/
 types/
-tst/
 templates/
 projets/
+local_tests/
+tests/bin/
+tests/shots/
 inspiration/
 sandbox/

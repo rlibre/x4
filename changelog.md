@@ -3,6 +3,19 @@
 What changes in x4js, the library and its command line. The newest first.
 A version gets its date when it is published.
 
+## 2.3.38
+
+### Tests
+
+- The tests of x4 are in the repository, in `tests/`: Playwright on a page of their own built from `src/`, run by the test runner of Node (`node:test`), written in TypeScript (`specs/*.test.ts`). Each test builds its own components from `window.x4`; a test that leaves an error or an unread `console.error` in the page fails. About 480 tests, written again from the old local tests. Not in the npm package.
+
+```sh
+cd tests
+npm install
+npm test                                        # builds the page, runs every test
+node --test specs/state.test.ts                 # one file, after npm run build
+```
+
 ## 2.3.37 (2026-12-14)
 
 ### SVG

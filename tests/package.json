@@ -1,0 +1,14 @@
+{
+	"name": "x4-tests",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node ../bin/x4js.mjs build --debug",
+		"test": "npm run build && node --test"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.12",
+		"playwright": "1.64.0"
+	}
+}

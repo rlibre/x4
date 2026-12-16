@@ -1,0 +1,22 @@
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"lib": ["DOM", "ES2022"],
+		"module": "es2022",
+		"strict": true,
+		"strictNullChecks": false,
+		"moduleResolution": "bundler",
+		"experimentalDecorators": true,
+		"allowImportingTsExtensions": true,
+		"noEmit": true,
+		"types": [ "node" ],
+		"paths": {
+			"@x4": ["../src/x4.ts"],
+			"@x4/gantt": ["../src/components/gantt/gantt.ts"],
+			"@x4/planner": ["../src/components/planner/planner.ts"],
+			"@x4/mapview": ["../src/components/mapview/mapview.ts"]
+		}
+	},
+	"include": [ "src/**/*", "lib/**/*", "specs/**/*", "../src/types/*.d.ts" ],
+	"exclude": [ "node_modules", "bin" ]
+}
